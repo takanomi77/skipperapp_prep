@@ -816,6 +816,28 @@
 
   load();
 
+  /* ---------- cross-device sync ---------- */
+  function exportData() {
+    return V.list.map(function (r) { return r; });
+  }
+  function importData(rows) {
+    if (!Array.isArray(rows) || !rows.length) return false;
+    var byId = {}, changed = false;
+    V.list.forEach(function (r) { if (r && r.id) byId[r.id] = r; });
+    rows.forEach(function (r) {
+      if (!r || !r.id) return;
+      if (!byId[r.id]) { V.list.push(r); byId[r.id] = r; changed = true; return; }
+      var a = byId[r.id];
+      var ra = Number(r.at || r.ts || 0), aa = Number(a.at || a.ts || 0);
+      if (ra > aa) {
+        var i = V.list.indexOf(a);
+        if (i >= 0) { V.list[i] = r; byId[r.id] = r; changed = true; }
+      }
+    });
+    if (changed) { save(); refresh(); }
+    return changed;
+  }
+
   window.SKVideo = {
     open: function () { st.tab = "Video Learning"; V.cur = ""; refresh(); },
     openId: function (id, tab) {
@@ -832,6 +854,8 @@
     count: function () { return V.list.length; },
     analyseLocal: function (title, text) { return analyseOnDevice(title, parseTranscript(text)); },
     parse: parseTranscript,
-    mmss: mmss
+    mmss: mmss,
+    exportData: exportData,
+    importData: importData
   };
 })();

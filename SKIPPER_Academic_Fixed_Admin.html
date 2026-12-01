@@ -4862,7 +4862,8 @@ async function syncHash(){
 }
 function addTrash(id){if(!id)return;st.trash[id]=1;ls("trash",st.trash)}
 function syncPayload(){
- return {notes:st.notes,trash:Object.keys(st.trash),deck:st.cards.length?{title:st.deckDoc||"",cards:st.cards,ci:st.ci,known:st.known,u:st.deckU||Date.now()}:(st.deckU?{cleared:true,u:st.deckU}:null)}
+ var vid=(window.SKVideo&&SKVideo.exportData)?SKVideo.exportData():null;
+ return {notes:st.notes,trash:Object.keys(st.trash),deck:st.cards.length?{title:st.deckDoc||"",cards:st.cards,ci:st.ci,known:st.known,u:st.deckU||Date.now()}:(st.deckU?{cleared:true,u:st.deckU}:null),vid:vid}
 }
 async function pushSync(){
  if(!syncOn()||syncBusy)return;
@@ -4870,6 +4871,10 @@ async function pushSync(){
  syncBusy=true;
  try{
   var h=await syncHash();
+  try{
+   var g=await fetch("/api/sync/"+h,{headers:{"Accept":"application/json"}});
+   if(g.ok)applySync(await g.json());
+  }catch(e0){}
   var res=await fetch("/api/sync/"+h,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(syncPayload())});
   if(!res.ok)throw new Error("HTTP "+res.status);
   st.syncErr="";applySync(await res.json());ls("synclast",Date.now());
@@ -4912,6 +4917,9 @@ function applySync(d){
    st.cards=rd.cards;st.ci=Math.min(rd.ci||0,rd.cards.length-1);st.known=rd.known||0;st.deckDoc=rd.title||"";st.deckU=rd.u;
    ls("deck",{title:st.deckDoc,cards:st.cards,ci:st.ci,known:st.known,u:st.deckU});changed=true
   }
+ }
+ if(Array.isArray(d.vid)&&d.vid.length&&window.SKVideo&&SKVideo.importData){
+  if(SKVideo.importData(d.vid))changed=true;
  }
  var ae=document.activeElement;
  if(changed&&!(ae&&(ae.tagName==="TEXTAREA"||ae.tagName==="INPUT")))render();
