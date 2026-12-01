@@ -237,20 +237,30 @@
   var css = doc.createElement("style");
   css.id = "sk-core-css";
   css.textContent = [
-    /* metric numbers: never transparent, never gradient-filled */
-    "html body .v8gcent,html body .v8gcent b,html body .v8gcent span,html body .v8statv," +
-    "html body .v8gauge b,html body .v8gnum{color:var(--sk-ink,#172B40)!important;" +
-    "-webkit-text-fill-color:var(--sk-ink,#172B40)!important;background-image:none!important;" +
-    "opacity:1!important;text-shadow:none!important}",
-    /* supporting labels */
-    "html body .v8prow .v8pn,html body .v8chartcap,html body .v8statl,html body .v8empty," +
-    "html body .v8gl,html body .v8note,html body .v8sub{color:var(--mut,#5A6B7F)!important;" +
-    "-webkit-text-fill-color:var(--mut,#5A6B7F)!important;opacity:1!important}",
+    /* the gauge number (.v8gcent b) and subject names (.v8pn) must be solid
+       ink: no transparent fill, no clipped gradient that renders invisible */
+    "html body .v8gcent b,html body .v8prow .v8pn,html body .v8statv,html body .v8gnum{" +
+    "color:#0F2733!important;-webkit-text-fill-color:#0F2733!important;" +
+    "background-image:none!important;background-clip:border-box!important;" +
+    "-webkit-background-clip:border-box!important;opacity:1!important;text-shadow:none!important}",
+    /* supporting labels: secondary but always above 4.5:1 on the surface */
+    "html body .v8gcent span,html body .v8chartcap,html body .v8empty," +
+    "html body .v8statl,html body .v8gl,html body .v8note,html body .v8sub{" +
+    "color:#42566B!important;-webkit-text-fill-color:#42566B!important;" +
+    "background-image:none!important;opacity:1!important}",
     "html body .v8gdelta{color:#0F7A4F!important;-webkit-text-fill-color:#0F7A4F!important}",
     "html body .v8gdelta.down,html body .v8gdelta.neg{color:#B4413A!important;-webkit-text-fill-color:#B4413A!important}",
+    /* dark theme: same elements, light ink instead of washed-out grey */
+    'html[data-theme="dark"] body .v8gcent b,html[data-theme="dark"] body .v8prow .v8pn{' +
+    "color:#F2F8FC!important;-webkit-text-fill-color:#F2F8FC!important}",
+    'html[data-theme="dark"] body .v8gcent span,html[data-theme="dark"] body .v8chartcap,' +
+    'html[data-theme="dark"] body .v8empty,html[data-theme="dark"] body .v8gl,' +
+    'html[data-theme="dark"] body .v8note,html[data-theme="dark"] body .v8sub{' +
+    "color:#C3D6E4!important;-webkit-text-fill-color:#C3D6E4!important}",
+    'html[data-theme="dark"] body .v8gdelta{color:#7BE0AE!important;-webkit-text-fill-color:#7BE0AE!important}',
     /* gauge track stays visible on both themes */
-    "html body{--track:rgba(23,43,64,.12)}",
-    'html[data-theme="dark"] body{--track:rgba(255,255,255,.20)}',
+    "html body{--track:rgba(23,43,64,.14)}",
+    'html[data-theme="dark"] body{--track:rgba(255,255,255,.22)}',
     /* onboarding additions */
     ".skperm{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;" +
       "border-radius:16px;background:rgba(255,255,255,.62);border:1px solid rgba(23,43,64,.10);cursor:pointer}",
