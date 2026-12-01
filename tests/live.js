@@ -117,9 +117,11 @@ async function dismissOverlays(page) {
 
   await page.addInitScript(function () {
     try {
+      /* ls() JSON-parses every value, so the seeds must be JSON-encoded or the
+         app cannot read them back and re-opens the tour. */
       localStorage.setItem("ob", JSON.stringify({ v: 1, at: Date.now() }));
-      localStorage.setItem("lang", "en");
-      localStorage.setItem("tour", "done");
+      localStorage.setItem("lang", JSON.stringify("en"));
+      localStorage.setItem("tour", JSON.stringify("done"));
     } catch (e) {}
   });
   await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
