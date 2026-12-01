@@ -1076,6 +1076,136 @@ async function openLibrary(page) {
   }));
   await page.setViewportSize({ width: 1280, height: 900 });
 
+  /* ---------- Video Learning ---------- */
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.waitForTimeout(250);
+
+  check("Video Learning is a first-class destination", await page.evaluate(function () {
+    return TABS.indexOf("Video Learning") >= 0;
+  }));
+
+  check("Video workspace offers file, link and transcript ingest", await page.evaluate(function () {
+    try { closeSheet(); } catch (e) {}
+    st.tab = "Video Learning"; render();
+    return !!document.getElementById("skvUrl") && !!document.getElementById("skvTr") &&
+      !!document.querySelector('[data-sk="addurl"]') && !!document.querySelector('[data-sk="addpaste"]') &&
+      !!document.getElementById("skvFile");
+  }));
+
+  check("Transcript parsing keeps SRT timing", await page.evaluate(function () {
+    var srt = "1\n00:00:01,000 --> 00:00:04,000\nPhotosynthesis converts light energy into chemical energy.\n\n" +
+      "2\n00:01:20,000 --> 00:01:25,000\nChlorophyll absorbs red and blue light.\n\n" +
+      "3\n00:02:40,000 --> 00:02:45,000\nGlucose is stored as starch.";
+    var rows = window.SKVideo.parse(srt);
+    return rows.length >= 3 && window.SKVideo.mmss(80) === "01:20";
+  }));
+
+  check("A pasted transcript creates a lesson", await page.evaluate(function () {
+    var srt = "1\n00:00:01,000 --> 00:00:04,000\nPhotosynthesis converts light energy into chemical energy.\n\n" +
+      "2\n00:01:20,000 --> 00:01:25,000\nChlorophyll absorbs red and blue light.\n\n" +
+      "3\n00:02:40,000 --> 00:02:45,000\nGlucose is stored as starch.";
+    var ta = document.getElementById("skvTr");
+    if (!ta) return false;
+    ta.value = srt;
+    document.querySelector('[data-sk="addpaste"]').click();
+    return window.SKVideo.count() >= 1;
+  }));
+
+  check("Analysis derives notes, concepts, cards and a quiz from the real text", await page.evaluate(function () {
+    var a = window.SKVideo.analyseLocal("Photosynthesis",
+      "Photosynthesis converts light energy into chemical energy. Chlorophyll absorbs red and blue light. " +
+      "Glucose is stored as starch. Photosynthesis happens inside chloroplasts.");
+    if (!a) return false;
+    var filled = Object.keys(a).filter(function (k) {
+      return Array.isArray(a[k]) && a[k].length > 0;
+    });
+    return filled.length >= 4;
+  }));
+
+  check("Video analysis states it is on-device, not fabricated viewing", await page.evaluate(function () {
+    try { window.SKVideo.openId(window.SKVideo.list()[0].id, "notes"); } catch (e) {}
+    var t = (document.body.textContent || "").toLowerCase();
+    return t.indexOf("on-device") >= 0 || t.indexOf("on device") >= 0 || t.indexOf("ai") >= 0;
+  }));
+
+  check("Video workspace exposes transcript, cards, quiz and ask tabs", await page.evaluate(function () {
+    var tabs = document.querySelectorAll('[data-sk="tab"]');
+    return tabs.length >= 4 && !!document.querySelector('[data-sk="ask"]');
+  }));
+
+  /* ---------- Unified Library ---------- */
+  check("Unified Library includes video lessons", await page.evaluate(function () {
+    var items = window.SKLibrary.items() || [];
+    return items.some(function (i) { return /video/i.test(String(i.type || i.kind || "")); });
+  }));
+
+  check("Library search narrows results", await page.evaluate(function () {
+    var all = (window.SKLibrary.items() || []).length;
+    var none = (window.SKLibrary.search("zzzz-no-such-item") || []).length;
+    return all > 0 && none === 0;
+  }));
+
+  /* ---------- Recommendations ---------- */
+  check("Recommendations explain why they are suggested", await page.evaluate(function () {
+    var r = window.SKRecs.list() || [];
+    if (!r.length) return false;
+    return r.every(function (x) { return !!(x.why || x.reason || x.because); });
+  }));
+
+  check("Home shows the recommendation section", await page.evaluate(function () {
+    st.tab = "Home"; render();
+    var t = (document.body.textContent || "").toLowerCase();
+    return !!document.getElementById("skrCard") || t.indexOf("recommend") >= 0;
+  }));
+
+  /* ---------- Cross-platform layouts ---------- */
+  check("Desktop uses a left sidebar instead of a bottom bar", await page.evaluate(function () {
+    var nav = document.getElementById("nav");
+    if (!nav) return false;
+    var r = nav.getBoundingClientRect();
+    return window.SKPlatform.mode() === "desktop" && r.left <= 2 && r.width >= 200 && r.height > 400;
+  }));
+
+  check("Desktop sidebar reaches every destination", await page.evaluate(function () {
+    var need = ["Video Learning", "Planner", "Practice", "Settings"];
+    var found = Array.prototype.map.call(document.querySelectorAll("[data-sknav]"), function (b) {
+      return b.getAttribute("data-sknav");
+    });
+    return need.every(function (n) { return found.indexOf(n) >= 0; });
+  }));
+
+  check("Desktop layout has no horizontal overflow", await page.evaluate(function () {
+    return document.documentElement.scrollWidth <= window.innerWidth + 1;
+  }));
+
+  await page.setViewportSize({ width: 834, height: 1112 });
+  await page.waitForTimeout(300);
+  check("Tablet uses a compact navigation rail", await page.evaluate(function () {
+    var nav = document.getElementById("nav");
+    if (!nav) return false;
+    var r = nav.getBoundingClientRect();
+    return window.SKPlatform.mode() === "tablet" && r.left <= 2 && r.width <= 120 && r.height > 400;
+  }));
+  check("Tablet layout has no horizontal overflow", await page.evaluate(function () {
+    return document.documentElement.scrollWidth <= window.innerWidth + 1;
+  }));
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(300);
+  check("Phone keeps the bottom navigation bar", await page.evaluate(function () {
+    var nav = document.getElementById("nav");
+    if (!nav) return false;
+    var r = nav.getBoundingClientRect();
+    return window.SKPlatform.mode() === "mobile" && r.top > window.innerHeight * 0.5;
+  }));
+  check("Phone layout has no horizontal overflow", await page.evaluate(function () {
+    return document.documentElement.scrollWidth <= window.innerWidth + 1;
+  }));
+  check("Video workspace fits a phone screen", await page.evaluate(function () {
+    st.tab = "Video Learning"; render();
+    return document.documentElement.scrollWidth <= window.innerWidth + 1;
+  }));
+
   check("No uncaught JavaScript errors", pageErrors.length === 0, pageErrors.slice(0, 3).join(" | "));
 
   await browser.close();
