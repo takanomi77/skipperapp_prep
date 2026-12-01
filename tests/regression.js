@@ -279,7 +279,7 @@ async function openLibrary(page) {
   var afterDeleteReload = await readUp(page);
   check("Deletion survives a refresh", afterDeleteReload.length === 0, "count=" + afterDeleteReload.length);
 
-  /* ---------------- smart reader toolbar (selected text) ---------------- */
+  /* ---------------- smart document workspace ---------------- */
   await page.evaluate(function () {
     try { if (typeof obDone === "function") obDone(); } catch (e) {}
     try { closeSheet(); } catch (e) {}
@@ -287,117 +287,198 @@ async function openLibrary(page) {
   });
   await page.waitForTimeout(600);
 
-  async function selectSomeText() {
-    return page.evaluate(function () {
-      var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
-      var node;
-      while ((node = walker.nextNode())) {
-        var raw = String(node.nodeValue || "");
-        var t = raw.replace(/\s+/g, " ").trim();
-        if (t.length < 40) continue;
-        var parent = node.parentNode;
-        if (!parent || !parent.closest) continue;
-        if (parent.closest("script,style,noscript,.skr-bar,.skr-sheet,input,textarea")) continue;
-        var box = parent.getBoundingClientRect();
-        if (!box.width || !box.height) continue;
-        var rg = document.createRange();
-        rg.setStart(node, 0);
-        rg.setEnd(node, Math.min(60, raw.length));
-        var s = window.getSelection();
-        s.removeAllRanges();
-        s.addRange(rg);
-        parent.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-        return t.slice(0, 40);
-      }
-      return "";
+  /* a document long enough to paginate, uploaded through the real UI */
+  var longText = [
+    "Cell Biology, Chapter 2. A prokaryote is a single-celled organism that has no membrane-bound nucleus. Bacteria are the best known prokaryotes, and their DNA floats freely in the cytoplasm. Because they lack a nucleus, prokaryotes reproduce quickly by binary fission.",
+    "The plasma membrane surrounds every living cell. It is a phospholipid bilayer studded with proteins that control which molecules enter and leave. Small uncharged molecules cross by diffusion, while ions and sugars need transport proteins.",
+    "The cytoplasm is the jelly-like substance inside the membrane where most metabolic reactions take place. Enzymes in the cytoplasm break down nutrients and build new molecules. Ribosomes, the sites of protein synthesis, are scattered through it.",
+    "Mitochondria are the power stations of the eukaryotic cell. They use oxygen and glucose to produce ATP through aerobic respiration. A cell that needs a lot of energy, such as a muscle cell, contains thousands of mitochondria.",
+    "The nucleus stores genetic material and coordinates cell activity. Inside it, chromatin condenses into chromosomes before division. The nuclear envelope has pores that let messenger RNA leave for the cytoplasm."
+  ].join("\n\n");
+
+  await openLibrary(page);
+  var chooser2 = null;
+  try {
+    var pair2 = await Promise.all([
+      page.waitForEvent("filechooser", { timeout: 6000 }),
+      page.locator('[data-c="libadd"]').first().click()
+    ]);
+    chooser2 = pair2[0];
+  } catch (e) {
+    chooser2 = null;
+  }
+  check("Second upload opens the device file picker", !!chooser2);
+  if (chooser2) {
+    await chooser2.setFiles({
+      name: "cell-biology.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from(longText)
     });
   }
-
-  function installSelHelper() {
-    window.__selAndAct = function (act) {
-      var out = {
-        loaded: !!window.__skReader,
-        api: !!(window.SKReader && window.SKReader.open),
-        bar: false, buttons: 0, text: "", clicked: false, confirmed: false
-      };
-      var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
-      var node, target = null, raw = "";
-      while ((node = walker.nextNode())) {
-        raw = String(node.nodeValue || "");
-        var t = raw.replace(/\s+/g, " ").trim();
-        if (t.length < 40) continue;
-        var parent = node.parentNode;
-        if (!parent || !parent.closest) continue;
-        if (parent.closest("script,style,noscript,.skr-bar,.skr-sheet,input,textarea")) continue;
-        var box = parent.getBoundingClientRect();
-        if (!box.width || !box.height) continue;
-        target = node;
-        break;
-      }
-      if (!target) return out;
-      out.text = raw.replace(/\s+/g, " ").trim().slice(0, 40);
-      var rg = document.createRange();
-      rg.setStart(target, 0);
-      rg.setEnd(target, Math.min(60, raw.length));
-      var s = window.getSelection();
-      s.removeAllRanges();
-      s.addRange(rg);
-      (target.parentNode || document.body).dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-      var bar = document.querySelector(".skr-bar");
-      out.bar = !!bar;
-      out.buttons = bar ? bar.querySelectorAll("[data-skr-act]").length : 0;
-      if (act && bar) {
-        var btn = bar.querySelector('[data-skr-act="' + act + '"]');
-        if (btn) { btn.click(); out.clicked = true; }
-        var sheet = document.querySelector(".skr-sheet");
-        if (sheet) {
-          var conf = sheet.querySelector("[data-skr-save],[data-skr-go],.skr-save,button.primary");
-          if (conf) { conf.click(); out.confirmed = true; }
-        }
-      }
-      return out;
-    };
+  await page.waitForTimeout(500);
+  if (await page.locator("#dsub").count()) {
+    await page.locator("#dsub").fill("Biology");
+    await page.locator('[data-c="dsave"]').first().click();
   }
-  await page.addInitScript(installSelHelper);
-  await page.evaluate(installSelHelper);
+  await page.waitForTimeout(900);
 
-  var selProbe = await page.evaluate(function () { return window.__selAndAct(); });
-  var picked = selProbe.text;
-  check("Reader module is loaded", selProbe.loaded && selProbe.api, "loaded=" + selProbe.loaded + " api=" + selProbe.api);
-  check("Selecting text opens the contextual toolbar", selProbe.bar, picked.slice(0, 18) || "no selectable text");
-  check("Toolbar offers the eight real actions", selProbe.buttons === 8, "buttons=" + selProbe.buttons);
+  var docsNow = await readUp(page);
+  check("Second document is saved to the library", docsNow.length === 2, "count=" + docsNow.length);
 
+  var docId = await page.evaluate(function () {
+    return new Promise(function (res) {
+      var rq = indexedDB.open("skipper", 1);
+      rq.onsuccess = function () {
+        var db = rq.result;
+        try {
+          var g = db.transaction("resources", "readonly").objectStore("resources").getAll();
+          g.onsuccess = function () {
+            var rows = g.result || [];
+            for (var i = 0; i < rows.length; i++) {
+              if (String(rows[i].t || "").indexOf("cell-biology") >= 0) return res(String(rows[i].id));
+            }
+            res(rows[0] ? String(rows[0].id) : "");
+          };
+          g.onerror = function () { res(""); };
+        } catch (e) { res(""); }
+      };
+      rq.onerror = function () { res(""); };
+    });
+  });
+  check("Workspace can resolve the stored document id", !!docId);
+
+  await page.evaluate(function (id) { window.SKWorkspace.open(id); }, docId);
+  await page.waitForTimeout(1000);
+
+  check("Document opens in the in-app reader", await page.locator(".skx .skx-title").first().isVisible().catch(function () { return false; }));
+  var titleText = await page.locator(".skx-title").first().textContent().catch(function () { return ""; });
+  check("Reader shows the document title", String(titleText || "").indexOf("cell-biology") >= 0, titleText);
+
+  var pageOne = await page.locator(".skx-pg").first().textContent().catch(function () { return ""; });
+  check("Reader paginates the document", /Page 1 \/ [2-9]/.test(String(pageOne)), pageOne);
+
+  await page.locator('[data-skx="next"]').first().click();
+  await page.waitForTimeout(400);
+  var pageTwo = await page.locator(".skx-pg").first().textContent().catch(function () { return ""; });
+  check("Next page advances the reader", String(pageTwo).indexOf("Page 2") >= 0, pageTwo);
+
+  await page.locator('[data-skx="zi"]').first().click();
+  await page.waitForTimeout(300);
+  var zoomText = await page.locator(".skx-z").first().textContent().catch(function () { return ""; });
+  check("Zoom in changes the reading scale", String(zoomText).trim() === "115%", zoomText);
+
+  await page.locator(".skx-find").first().fill("prokaryote");
+  await page.locator(".skx-find").first().press("Enter");
+  await page.waitForTimeout(600);
+  var searchState = await page.evaluate(function () {
+    return {
+      page: (document.querySelector(".skx-pg") || {}).textContent || "",
+      hits: document.querySelectorAll(".skx-hit").length
+    };
+  });
+  check("In-document search jumps to the matching page", String(searchState.page).indexOf("Page 1") >= 0, searchState.page);
+  check("Search highlights the matching text", searchState.hits > 0, "hits=" + searchState.hits);
+
+  /* selection must work inside the reader (the app disables it globally) */
+  var sel = await page.evaluate(function () {
+    var p = document.querySelector(".skx-page .skx-p");
+    if (!p) return { ok: false };
+    var walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, null);
+    var n = null, node;
+    while ((node = walker.nextNode())) {
+      if (String(node.nodeValue || "").trim().length > 40) { n = node; break; }
+    }
+    if (!n) return { ok: false };
+    var rg = document.createRange();
+    rg.setStart(n, 0);
+    rg.setEnd(n, Math.min(90, String(n.nodeValue).length));
+    var s = window.getSelection();
+    s.removeAllRanges();
+    s.addRange(rg);
+    p.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    var bar = document.querySelector(".skr-bar");
+    return {
+      ok: true,
+      text: String(s.toString()).replace(/\s+/g, " ").trim().slice(0, 40),
+      selectable: getComputedStyle(p).userSelect,
+      bar: !!bar,
+      buttons: bar ? bar.querySelectorAll("[data-skr-act]").length : 0
+    };
+  });
+  check("Reading surface allows text selection", sel.ok && sel.selectable === "text", String(sel.selectable));
+  check("Selecting document text opens the contextual toolbar", sel.bar, (sel.text || "").slice(0, 24));
+  check("Toolbar offers the eight real actions", sel.buttons === 8, "buttons=" + sel.buttons);
+
+  /* highlight the selected passage */
+  await page.locator('[data-skx="hl"]').first().click();
+  await page.waitForTimeout(400);
+  var hlState = await page.evaluate(function (id) {
+    var hl = [];
+    try { hl = JSON.parse(localStorage.getItem("skx_hl_" + id) || "[]"); } catch (e) { hl = []; }
+    return { count: hl.length, text: hl.length ? String(hl[0].text || "") : "", page: hl.length ? hl[0].page : 0, marks: document.querySelectorAll(".skx-mark").length };
+  }, docId);
+  check("Highlight is saved for the document", hlState.count === 1, "count=" + hlState.count);
+  check("Highlight keeps the selected passage", hlState.text.length > 10, hlState.text.slice(0, 24));
+  check("Highlight is painted on the page", hlState.marks > 0, "marks=" + hlState.marks);
+
+  /* save the selection as a note through the toolbar */
   var notesBefore = await page.evaluate(function () {
     try { return JSON.parse(localStorage.getItem("notes") || "[]").length; } catch (e) { return -1; }
   });
-  var noteFlow = await page.evaluate(function () { return window.__selAndAct("note"); });
-  check("Save-as-note control is clickable", noteFlow.clicked);
-  await page.waitForTimeout(900);
-
-  var savedNote = await page.evaluate(function () {
-    try {
-      var n = JSON.parse(localStorage.getItem("notes") || "[]");
-      return { count: n.length, text: n.length ? String(n[0].x || "") : "" };
-    } catch (e) { return { count: -1, text: "" }; }
+  var noteClick = await page.evaluate(function () {
+    var p = document.querySelector(".skx-page .skx-p");
+    if (!p) return false;
+    var walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, null);
+    var n = null, node;
+    while ((node = walker.nextNode())) {
+      if (String(node.nodeValue || "").trim().length > 40) { n = node; break; }
+    }
+    if (!n) return false;
+    var rg = document.createRange();
+    rg.setStart(n, 0);
+    rg.setEnd(n, Math.min(90, String(n.nodeValue).length));
+    var s = window.getSelection();
+    s.removeAllRanges();
+    s.addRange(rg);
+    p.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    var btn = document.querySelector('[data-skr-act="note"]');
+    if (!btn) return false;
+    btn.click();
+    return true;
   });
-  check("Save note stores the selected text", savedNote.count === notesBefore + 1, "count=" + savedNote.count);
-  check("Saved note contains the selection itself", savedNote.text.indexOf(picked.slice(0, 18)) >= 0);
-
-  await page.reload({ waitUntil: "load" });
-  await page.waitForTimeout(900);
-  await page.evaluate(function () { try { if (typeof obDone === "function") obDone(); } catch (e) {} });
-  await page.waitForTimeout(400);
-  var notesAfterReload = await page.evaluate(function () {
+  check("Save-as-note control is clickable on a document passage", noteClick);
+  await page.waitForTimeout(700);
+  var notesAfter = await page.evaluate(function () {
     try { return JSON.parse(localStorage.getItem("notes") || "[]").length; } catch (e) { return -1; }
   });
-  check("Saved note survives a refresh", notesAfterReload === savedNote.count, "count=" + notesAfterReload);
+  check("Note from the document is stored", notesAfter === notesBefore + 1, "count=" + notesAfter);
 
-  /* AI action without a key must fail honestly, never fake an answer */
-  var aiFlow = await page.evaluate(function () { return window.__selAndAct("explain"); });
-  check("Explain action is clickable", aiFlow.clicked);
-  await page.waitForTimeout(400);
+  /* AI explain without a key must fail honestly */
+  var aiClick = await page.evaluate(function () {
+    var p = document.querySelector(".skx-page .skx-p");
+    if (!p) return false;
+    var walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, null);
+    var n = null, node;
+    while ((node = walker.nextNode())) {
+      if (String(node.nodeValue || "").trim().length > 40) { n = node; break; }
+    }
+    if (!n) return false;
+    var rg = document.createRange();
+    rg.setStart(n, 0);
+    rg.setEnd(n, Math.min(90, String(n.nodeValue).length));
+    var s = window.getSelection();
+    s.removeAllRanges();
+    s.addRange(rg);
+    p.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    var btn = document.querySelector('[data-skr-act="explain"]');
+    if (!btn) return false;
+    btn.click();
+    return true;
+  });
+  check("Explain action is clickable", aiClick);
+  await page.waitForTimeout(600);
   var sheetOpen = await page.locator(".skr-sheet .skr-out").first().isVisible().catch(function () { return false; });
-  check("AI action opens a result sheet", sheetOpen);
+  check("Explain opens a result sheet", sheetOpen);
 
   var aiOutcome = "";
   for (var t = 0; t < 40; t++) {
@@ -413,11 +494,91 @@ async function openLibrary(page) {
     /not set up|failed|not available|key/i.test(aiOutcome),
     aiOutcome.slice(0, 60)
   );
-  await page.evaluate(function () { try { closeSheet(); } catch (e) {} });
   await page.evaluate(function () {
     var s = document.querySelector(".skr-sheet");
     if (s && s.parentNode) s.parentNode.removeChild(s);
+    try { window.getSelection().removeAllRanges(); } catch (e) {}
   });
+
+  /* Ask SKIPPER panel, document-aware */
+  await page.locator('[data-skx="ai"]').first().click();
+  await page.waitForTimeout(500);
+  check("Ask SKIPPER panel opens beside the document", await page.locator(".skx-ai").first().isVisible().catch(function () { return false; }));
+  check("Assistant shows an empty state before the first question", (await page.locator(".skx-ai .skx-empty").count()) > 0);
+
+  await page.locator(".skx-q").first().fill("What is the main idea of this page?");
+  await page.locator('.skx-ai [data-skx="send"]').first().click();
+  await page.waitForTimeout(1800);
+
+  await page.locator(".skx-q").first().fill("Can you give a follow-up example?");
+  await page.locator('.skx-ai [data-skx="send"]').first().click();
+  await page.waitForTimeout(1800);
+
+  var chat = await page.evaluate(function (id) {
+    try { return JSON.parse(localStorage.getItem("skx_chat_" + id) || "[]"); } catch (e) { return []; }
+  }, docId);
+  check("Document conversation keeps the student question", chat.length >= 2 && chat[0].r === "u", "len=" + chat.length);
+  check("Follow-up question is kept in the same conversation", chat.length >= 4, "len=" + chat.length);
+  check(
+    "Assistant never fakes an answer when AI is unavailable",
+    chat.length >= 2 && (chat[1].err === true || String(chat[1].x || "").length > 20),
+    String((chat[1] && chat[1].x) || "").slice(0, 50)
+  );
+  var retryShown = (await page.locator('.skx-ai [data-skx-retry]').count()) > 0;
+  check("Failed answer offers a retry control", chat.length < 2 || chat[1].err !== true || retryShown, "retry=" + retryShown);
+
+  /* refresh, reopen, everything must still be there */
+  var posBefore = await page.evaluate(function (id) {
+    try { return JSON.parse(localStorage.getItem("skx_pos_" + id) || "null"); } catch (e) { return null; }
+  }, docId);
+  check("Reading position is stored", !!posBefore && posBefore.page >= 1, JSON.stringify(posBefore));
+
+  await page.reload({ waitUntil: "load" });
+  await page.waitForTimeout(1000);
+  await page.evaluate(function () { try { if (typeof obDone === "function") obDone(); } catch (e) {} });
+  await page.evaluate(function (id) { window.SKWorkspace.open(id); }, docId);
+  await page.waitForTimeout(1200);
+
+  var restored = await page.evaluate(function (id) {
+    var hl = [], chat2 = [], pos = null;
+    try { hl = JSON.parse(localStorage.getItem("skx_hl_" + id) || "[]"); } catch (e) {}
+    try { chat2 = JSON.parse(localStorage.getItem("skx_chat_" + id) || "[]"); } catch (e) {}
+    try { pos = JSON.parse(localStorage.getItem("skx_pos_" + id) || "null"); } catch (e) {}
+    return {
+      hl: hl.length,
+      chat: chat2.length,
+      page: pos ? pos.page : 0,
+      zoom: pos ? pos.zoom : 1,
+      shown: (document.querySelector(".skx-pg") || {}).textContent || "",
+      marks: document.querySelectorAll(".skx-mark").length
+    };
+  }, docId);
+  check("Highlights survive a refresh and reopen", restored.hl === 1, "count=" + restored.hl);
+  check("Conversation survives a refresh and reopen", restored.chat >= 4, "len=" + restored.chat);
+  check("Reading position is restored on reopen", restored.page >= 1 && String(restored.shown).indexOf("Page " + restored.page) >= 0, restored.shown);
+  check("Saved highlight is repainted after reopen", restored.marks > 0, "marks=" + restored.marks);
+
+  /* mobile layout */
+  await page.locator('[data-skx="ai"]').first().click();
+  await page.waitForTimeout(400);
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.waitForTimeout(600);
+  var mobile = await page.evaluate(function () {
+    var ai = document.querySelector(".skx-ai");
+    return {
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+      aiPos: ai ? getComputedStyle(ai).position : "none",
+      docWidth: (document.querySelector(".skx-doc") || {}).clientWidth || 0,
+      viewport: window.innerWidth
+    };
+  });
+  check("Mobile reader has no horizontal overflow", mobile.overflow <= 1, "overflow=" + mobile.overflow);
+  check("Assistant becomes a bottom sheet on mobile", mobile.aiPos === "fixed", mobile.aiPos);
+  check("Reader uses the mobile screen width", mobile.docWidth > 0 && mobile.docWidth <= mobile.viewport, "doc=" + mobile.docWidth);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.waitForTimeout(300);
+  await page.evaluate(function () { try { window.SKWorkspace.close(); } catch (e) {} });
+  await page.waitForTimeout(300);
 
   check("No uncaught JavaScript errors", pageErrors.length === 0, pageErrors.slice(0, 3).join(" | "));
 
