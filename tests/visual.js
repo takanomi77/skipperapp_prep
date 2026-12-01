@@ -83,11 +83,13 @@ async function ready() {
       found: true,
       label: (el.textContent || "").trim(),
       visible: r.width > 0 && r.height > 0,
+      onscreen: r.left >= 0 && r.right <= window.innerWidth + 1,
       top: r.top,
       hit: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el
     };
   });
   check("Study AI shows a Visual explainer control", entry.found && entry.visible, entry.label);
+  check("the Visual control is fully on screen at 390px", !!entry.onscreen);
   check("the Visual control is tappable (not covered)", !!entry.hit, "top=" + Math.round(entry.top || 0));
 
   /* 2. Tapping it opens the explainer with the built-in lessons. */
