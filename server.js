@@ -58,7 +58,7 @@ var PROVIDERS = [
     name: "OpenRouter",
     base: "https://openrouter.ai/api/v1",
     key: process.env.OPENROUTER_API_KEY || "",
-    models: ["openrouter/free", "google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-super-vl:free"]
+    models: ["nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3.5-lightning:free", "google/gemma-4-26b-a4b-it:free"]
   },
   {
     id: "openai",
@@ -136,48 +136,64 @@ async function chat(req, res) {
   }
   var prompt = String(body.prompt || "").slice(0, 24000);
   if (!prompt.trim()) return json(res, 400, { error: "prompt is required" });
-  var model = String(body.model || p.models[0]);
+  var first = String(body.model || p.models[0]);
+  /* Free models get rate-limited or retired, so try the remaining models
+     before reporting a failure to the learner. */
+  var candidates = [first].concat(p.models.filter(function (m) { return m !== first; })).slice(0, 3);
+  var lastErr = null;
   var msgs = [];
   if (body.system) msgs.push({ role: "system", content: String(body.system).slice(0, 4000) });
   msgs.push({ role: "user", content: prompt });
 
-  var payload = {
-    model: model,
-    messages: msgs,
-    max_tokens: Math.max(32, Math.min(4000, Number(body.max) || 1200)),
-    temperature: typeof body.temp === "number" ? body.temp : 0.4
-  };
-  if (body.json) payload.response_format = { type: "json_object" };
+  for (var ci = 0; ci < candidates.length; ci++) {
+    var model = candidates[ci];
+    var payload = {
+      model: model,
+      messages: msgs,
+      max_tokens: Math.max(32, Math.min(4000, Number(body.max) || 1200)),
+      temperature: typeof body.temp === "number" ? body.temp : 0.4
+    };
+    if (body.json) payload.response_format = { type: "json_object" };
 
-  var ctl = new AbortController();
-  var to = setTimeout(function () { ctl.abort(); }, 60000);
-  try {
-    var r = await fetch(p.base + "/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + p.key,
-        "HTTP-Referer": "https://skipper.app",
-        "X-Title": "SKIPPER"
-      },
-      body: JSON.stringify(payload),
-      signal: ctl.signal
-    });
-    var text = await r.text();
-    var data = parseJson(text) || {};
-    if (!r.ok) {
-      var msg = (data.error && (data.error.message || data.error)) || ("provider returned HTTP " + r.status);
-      return json(res, 502, { error: String(msg).slice(0, 300), provider: p.id });
+    var ctl = new AbortController();
+    var to = setTimeout(function () { ctl.abort(); }, 60000);
+    try {
+      var r = await fetch(p.base + "/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + p.key,
+          "HTTP-Referer": "https://skipper.app",
+          "X-Title": "SKIPPER"
+        },
+        body: JSON.stringify(payload),
+        signal: ctl.signal
+      });
+      var text = await r.text();
+      var data = parseJson(text) || {};
+      if (!r.ok) {
+        var msg = (data.error && (data.error.message || data.error)) || ("provider returned HTTP " + r.status);
+        lastErr = { status: 502, error: String(msg).slice(0, 300) };
+        continue;
+      }
+      var out = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+      if (!out) {
+        lastErr = { status: 502, error: "the model returned an empty answer" };
+        continue;
+      }
+      return json(res, 200, { text: String(out).trim(), provider: p.id, model: model });
+    } catch (e) {
+      if (e && e.name === "AbortError") return json(res, 504, { error: "the model took too long to answer" });
+      lastErr = { status: 502, error: "could not reach the AI provider" };
+    } finally {
+      clearTimeout(to);
     }
-    var out = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-    if (!out) return json(res, 502, { error: "the model returned an empty answer", provider: p.id });
-    return json(res, 200, { text: String(out).trim(), provider: p.id, model: model });
-  } catch (e) {
-    if (e && e.name === "AbortError") return json(res, 504, { error: "the model took too long to answer" });
-    return json(res, 502, { error: "could not reach the AI provider" });
-  } finally {
-    clearTimeout(to);
   }
+  return json(res, (lastErr && lastErr.status) || 502, {
+    error: (lastErr && lastErr.error) || "the AI provider did not answer",
+    provider: p.id,
+    models_tried: candidates
+  });
 }
 
 /* ---- Audio transcription (Whisper-compatible) --------------------------- */
