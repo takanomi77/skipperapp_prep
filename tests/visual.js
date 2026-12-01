@@ -71,6 +71,17 @@ async function ready() {
   await page.waitForFunction(() => typeof window.render === "function", null, { timeout: 15000 });
   await page.waitForTimeout(600);
 
+  /* The explainer is a post-onboarding screen and the onboarding flow itself is
+     covered by tests/core-fixes.js. Finish it through the app's own obDone() so
+     the Study AI screen is the top layer and taps are not intercepted by the
+     fixed #ob overlay. */
+  await page.evaluate(() => {
+    if (typeof obDone === "function") obDone();
+  });
+  await page.waitForTimeout(700);
+  const obCleared = await page.evaluate(() => !document.getElementById("ob"));
+  check("onboarding overlay is cleared before testing Study AI", obCleared);
+
   /* 1. A learner on Study AI has a real, visible control for the explainer. */
   const entry = await page.evaluate(() => {
     st.tab = "Study AI";
