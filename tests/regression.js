@@ -1008,6 +1008,7 @@ async function openLibrary(page) {
 
   check("Notification bell opens the centre", await page.evaluate(function () {
     try { closeSheet(); } catch (e) {}
+    st.tab = "Home"; render();
     var bell = document.querySelector('[data-set="notifs"]') ||
       document.querySelector('[data-c="notifs"]') ||
       document.querySelector('[data-c="notif"]');
