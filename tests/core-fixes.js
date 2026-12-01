@@ -62,63 +62,101 @@ function measure(sel) {
     await page.waitForFunction(() => typeof window.obStep === "function", null, { timeout: 30000 });
     await page.waitForTimeout(1200);
 
-    /* ---------- 1 + 2. onboarding: language, permissions, goals ---------- */
-    const ob = await page.evaluate(() => {
-      const out = {};
-      const store = () => {
-        let s = "";
-        for (let i = 0; i < localStorage.length; i++) s += (localStorage.getItem(localStorage.key(i)) || "") + "\n";
-        return s;
-      };
+    /* ---------- 1 + 2. onboarding, driven the way a user does it ---------- */
+    // the app shows a splash, then opens #ob; wait until it is really on screen
+    await page.waitForFunction(() => {
+      const o = document.getElementById("ob");
+      const s = document.getElementById("splash");
+      const splashGone = !s || s.offsetParent === null || getComputedStyle(s).display === "none";
+      return splashGone && !!o && o.getBoundingClientRect().width > 0;
+    }, null, { timeout: 25000 });
 
-      window.obStep(6);
-      const ov = document.getElementById("ob");
-      const chips = Array.from(document.querySelectorAll("#ob [data-sklang]"));
-      out.langChips = chips.length;
-      out.perms = document.querySelectorAll("#ob [data-skperm]").length;
-      out.heading = ((document.querySelector("#ob .obh") || {}).textContent || "").trim();
-      out.overlayOn = !!ov && ov.classList.contains("on") && ov.getBoundingClientRect().width > 0;
+    // walk the app's own steps (consent first) until the language step appears
+    let walked = 0;
+    for (let i = 0; i < 8; i++) {
+      const chips = await page.evaluate(() => document.querySelectorAll("#ob [data-sklang]").length);
+      if (chips >= 3) break;
+      await page.evaluate(() => {
+        const o = document.getElementById("ob");
+        const chk = o.querySelector('.obcheck:not(.on), [data-ob="accept"]:not(.on)');
+        if (chk) chk.click();
+      });
+      await page.waitForTimeout(300);
+      await page.evaluate(() => {
+        const o = document.getElementById("ob");
+        if (!o.querySelector(".obcta:not(.off)")) {
+          const opt = o.querySelector('.obopt:not(.on), [data-opt], [data-ob="opt"], .obcard');
+          if (opt) opt.click();
+        }
+      });
+      await page.waitForTimeout(250);
+      await page.evaluate(() => {
+        const cta = document.querySelector("#ob .obcta:not(.off)");
+        if (cta) cta.click();
+      });
+      await page.waitForTimeout(450);
+      walked++;
+    }
 
-      const first = chips[0];
-      if (first) {
-        const r = first.getBoundingClientRect();
-        out.chipWidth = Math.round(r.width);
-        const hitEl = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        out.chipHittable = !!(hitEl && hitEl.closest("[data-sklang]"));
-      }
-
-      const es = document.querySelector('#ob [data-sklang="es"]');
+    const lang = await page.evaluate(() => {
+      const o = document.getElementById("ob");
+      const es = o.querySelector('[data-sklang="es"]');
+      const r = es ? es.getBoundingClientRect() : null;
+      const hit = r ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
+      const hittable = !!(hit && hit.closest("[data-sklang]"));
       if (es) es.click();
-      out.langStored = /"lang"\s*:\s*"es"/.test(store());
-
-      window.obStep(7);
-      const goals = Array.from(document.querySelectorAll("#ob [data-skgoal]"));
-      out.goals = goals.length;
-      out.goalHeading = ((document.querySelector("#ob .obh") || {}).textContent || "").trim();
-      if (goals[0]) goals[0].click();
-      out.goalId = goals[0] ? goals[0].getAttribute("data-skgoal") : "";
-      out.goalStored = !!out.goalId && store().indexOf(out.goalId) >= 0;
-
-      const fin = document.querySelector('#ob [data-skob="finish"]');
-      out.hasFinish = !!fin;
-      if (fin) fin.click();
-      return out;
+      const rec = localStorage.getItem("sk.core.onboard") || "";
+      return {
+        chips: o.querySelectorAll("[data-sklang]").length,
+        perms: o.querySelectorAll("[data-skperm]").length,
+        heading: ((o.querySelector(".obh") || {}).textContent || "").trim(),
+        visible: !!r && r.width > 0 && o.getBoundingClientRect().width > 0,
+        hittable: hittable,
+        stored: /"lang"\s*:\s*"es"/.test(rec),
+        rec: rec.slice(0, 100)
+      };
     });
 
-    await page.waitForTimeout(700);
+    await page.evaluate(() => {
+      const n = document.querySelector('#ob [data-skob="next"]');
+      if (n) n.click();
+    });
+    await page.waitForTimeout(450);
+
+    const goals = await page.evaluate(() => {
+      const o = document.getElementById("ob");
+      const gs = Array.from(o.querySelectorAll("[data-skgoal]"));
+      const id = gs[0] ? gs[0].getAttribute("data-skgoal") : "";
+      if (gs[0]) gs[0].click();
+      const rec = localStorage.getItem("sk.core.onboard") || "";
+      return {
+        count: gs.length,
+        id: id,
+        heading: ((o.querySelector(".obh") || {}).textContent || "").trim(),
+        stored: !!id && rec.indexOf('"' + id + '"') >= 0
+      };
+    });
+
+    await page.evaluate(() => {
+      const f = document.querySelector('#ob [data-skob="finish"]');
+      if (f) f.click();
+    });
+    await page.waitForTimeout(800);
+
     const closed = await page.evaluate(() => {
       const o = document.getElementById("ob");
-      return !o || !o.classList.contains("on") || o.offsetParent === null;
+      if (!o) return true;
+      const cs = getComputedStyle(o);
+      return o.getBoundingClientRect().width === 0 || cs.display === "none" || cs.visibility === "hidden";
     });
 
-    check("Onboarding asks for a language", ob.langChips >= 3, "chips=" + ob.langChips + " heading=" + ob.heading);
-    check("Language step is visible", !!ob.overlayOn && ob.chipWidth > 0, "overlay=" + ob.overlayOn + " chipWidth=" + ob.chipWidth);
-    check("Language chips are clickable, not covered", ob.chipHittable === true, "hitTest=" + ob.chipHittable);
-    check("Onboarding offers optional permissions", ob.perms >= 2, "toggles=" + ob.perms);
-    check("Chosen language is persisted", ob.langStored === true, "lang=es stored=" + ob.langStored);
-    check("Onboarding asks for study goals", ob.goals >= 4, "goals=" + ob.goals + " heading=" + ob.goalHeading);
-    check("Chosen study goal is persisted", ob.goalStored === true, "goal=" + ob.goalId);
-    check("Onboarding can be completed", ob.hasFinish === true && closed === true, "finish=" + ob.hasFinish + " closed=" + closed);
+    check("Onboarding reaches the language step", lang.chips >= 3, "steps walked=" + walked + " heading=" + lang.heading);
+    check("Language step is visible and clickable", lang.visible && lang.hittable, "visible=" + lang.visible + " hitTest=" + lang.hittable);
+    check("Onboarding offers optional permissions", lang.perms >= 2, "toggles=" + lang.perms);
+    check("Chosen language is persisted", lang.stored === true, "stored=" + lang.stored + " rec=" + lang.rec);
+    check("Onboarding asks for study goals", goals.count >= 4, "goals=" + goals.count + " heading=" + goals.heading);
+    check("Chosen study goal is persisted", goals.stored === true, "goal=" + goals.id);
+    check("Onboarding completes and closes", closed === true, "closed=" + closed);
 
     /* ---------- 3. statistics legibility ---------- */
     await page.evaluate(() => { if (window.go) window.go("Stats"); });
