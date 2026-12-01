@@ -92,19 +92,24 @@ function measure(sel) {
 
     const lang = await page.evaluate(() => {
       const o = document.getElementById("ob");
-      const es = o.querySelector('[data-sklang="es"]');
-      const r = es ? es.getBoundingClientRect() : null;
+      const chips = Array.from(o.querySelectorAll("[data-sklang]"));
+      const first = chips[0];
+      const code = first ? first.getAttribute("data-sklang") : "";
+      const r = first ? first.getBoundingClientRect() : null;
       const hit = r ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
       const hittable = !!(hit && hit.closest("[data-sklang]"));
-      if (es) es.click();
+      if (first) first.click();
       const rec = localStorage.getItem("sk.core.onboard") || "";
       return {
-        chips: o.querySelectorAll("[data-sklang]").length,
+        chips: chips.length,
+        codes: chips.map((c) => c.getAttribute("data-sklang")).join(","),
+        code: code,
         perms: o.querySelectorAll("[data-skperm]").length,
         heading: ((o.querySelector(".obh") || {}).textContent || "").trim(),
-        visible: !!r && r.width > 0 && o.getBoundingClientRect().width > 0,
+        visible: !!r && r.width > 0 && r.height > 0 && o.getBoundingClientRect().width > 0,
+        rect: r ? [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)].join("x") : "",
         hittable: hittable,
-        stored: /"lang"\s*:\s*"es"/.test(rec),
+        stored: !!code && rec.indexOf('"lang":"' + code + '"') >= 0,
         rec: rec.slice(0, 100)
       };
     });
@@ -142,10 +147,10 @@ function measure(sel) {
       return o.getBoundingClientRect().width === 0 || cs.display === "none" || cs.visibility === "hidden";
     });
 
-    check("Onboarding reaches the language step", lang.chips >= 3, "steps walked=" + walked + " heading=" + lang.heading);
-    check("Language step is visible and clickable", lang.visible && lang.hittable, "visible=" + lang.visible + " hitTest=" + lang.hittable);
+    check("Onboarding reaches the language step", lang.chips >= 3, "steps walked=" + walked + " heading=" + lang.heading + " codes=" + lang.codes);
+    check("Language step is visible and clickable", lang.visible && lang.hittable, "visible=" + lang.visible + " hitTest=" + lang.hittable + " rect=" + lang.rect);
     check("Onboarding offers optional permissions", lang.perms >= 2, "toggles=" + lang.perms);
-    check("Chosen language is persisted", lang.stored === true, "stored=" + lang.stored + " rec=" + lang.rec);
+    check("Chosen language is persisted", lang.stored === true, "lang=" + lang.code + " stored=" + lang.stored + " rec=" + lang.rec);
     check("Onboarding asks for study goals", goals.count >= 4, "goals=" + goals.count + " heading=" + goals.heading);
     check("Chosen study goal is persisted", goals.stored === true, "goal=" + goals.id);
     check("Onboarding completes and closes", closed === true, "closed=" + closed);
