@@ -856,6 +856,82 @@ async function openLibrary(page) {
   });
   await page.waitForTimeout(300);
 
+  /* --- Phase 6: SKIPPER Motion Language --- */
+  await page.evaluate(function () {
+    try { st.tab = "Home"; render(); } catch (e) {}
+  });
+  await page.waitForTimeout(600);
+
+  check("Motion language is available", await page.evaluate(function () {
+    return !!(window.SKMotion && typeof window.SKMotion.mascot === "function");
+  }));
+
+  check("The captain is animated on the dashboard", await page.evaluate(function () {
+    var b = document.querySelector(".bot.skm-live");
+    if (!b) return false;
+    var head = b.querySelector(".b-head");
+    if (!head) return false;
+    var running = head.getAnimations ? head.getAnimations().length : 0;
+    return running > 0 || /skmHead/.test(getComputedStyle(head).animationName || "");
+  }));
+
+  check("Every state renders the same captain", await page.evaluate(function () {
+    var states = window.SKMotion.states;
+    for (var i = 0; i < states.length; i++) {
+      var html = window.SKMotion.mascot(states[i]);
+      if (!html) return false;
+      if (!/b-hatbg/.test(html)) return false;            /* the captain's hat */
+      if (!/penguin captain/.test(html)) return false;    /* the same identity */
+      if (!new RegExp('data-skm="' + states[i] + '"').test(html)) return false;
+    }
+    return true;
+  }));
+
+  check("Thinking state animates its dots", await page.evaluate(function () {
+    var wrap = document.createElement("div");
+    wrap.innerHTML = window.SKMotion.mascot("thinking");
+    document.body.appendChild(wrap);
+    window.SKMotion.live();
+    var dot = wrap.querySelector('.bot[data-e="thinking"] .g-thinking .b-eye');
+    var ok = !!dot && (dot.getAnimations().length > 0 || /skmDot/.test(getComputedStyle(dot).animationName || ""));
+    wrap.parentNode.removeChild(wrap);
+    return ok;
+  }));
+
+  await page.evaluate(function () { window.SKMotion.celebrate("Milestone reached"); });
+  await page.waitForTimeout(400);
+  check("Milestone celebration shows the captain", await page.evaluate(function () {
+    var t = document.getElementById("skm-toast");
+    return !!t && /\bon\b/.test(t.className) && /Milestone reached/.test(t.textContent || "") && !!t.querySelector(".bot");
+  }));
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(400);
+  check("Celebration fits a narrow phone screen", await page.evaluate(function () {
+    var t = document.getElementById("skm-toast");
+    if (!t) return false;
+    return document.documentElement.scrollWidth <= window.innerWidth + 1 &&
+      t.getBoundingClientRect().width <= window.innerWidth + 1 &&
+      t.getBoundingClientRect().left >= -1;
+  }));
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForTimeout(350);
+  check("Reduced motion stops the movement but keeps the state", await page.evaluate(function () {
+    var b = document.querySelector(".bot.skm-live");
+    if (!b) return false;
+    var head = b.querySelector(".b-head");
+    var still = head.getAnimations ? head.getAnimations().length === 0 : true;
+    var toast = document.getElementById("skm-toast");
+    return still && !!toast && /Milestone reached/.test(toast.textContent || "");
+  }));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+
+  await page.evaluate(function () { try { window.SKMotion.dismiss(); } catch (e) {} });
+  await page.waitForTimeout(250);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.waitForTimeout(300);
+
   check("No uncaught JavaScript errors", pageErrors.length === 0, pageErrors.slice(0, 3).join(" | "));
 
   await browser.close();
