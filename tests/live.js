@@ -119,6 +119,7 @@ async function dismissOverlays(page) {
     try {
       localStorage.setItem("ob", JSON.stringify({ v: 1, at: Date.now() }));
       localStorage.setItem("lang", "en");
+      localStorage.setItem("tour", "done");
     } catch (e) {}
   });
   await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
