@@ -67,20 +67,25 @@ async function ready() {
   });
   page.on("pageerror", (e) => pageErrors.push(e.message));
 
+  /* The explainer is a post-onboarding screen; the onboarding flow itself is
+     covered by tests/core-fixes.js. Seed the completed-onboarding flag the app
+     reads (obNeeded() => !ls("ob")) before boot so the fixed #ob / #lang
+     overlays cannot intercept taps on the Study AI screen. */
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem("ob", JSON.stringify({ v: 1, at: Date.now() }));
+      localStorage.setItem("lang", "en");
+    } catch (e) {}
+  });
+
   await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => typeof window.render === "function", null, { timeout: 15000 });
   await page.waitForTimeout(600);
-
-  /* The explainer is a post-onboarding screen and the onboarding flow itself is
-     covered by tests/core-fixes.js. Finish it through the app's own obDone() so
-     the Study AI screen is the top layer and taps are not intercepted by the
-     fixed #ob overlay. */
-  await page.evaluate(() => {
-    if (typeof obDone === "function") obDone();
-  });
-  await page.waitForTimeout(700);
-  const obCleared = await page.evaluate(() => !document.getElementById("ob"));
-  check("onboarding overlay is cleared before testing Study AI", obCleared);
+  const overlays = await page.evaluate(() => ({
+    ob: !!document.getElementById("ob"),
+    langOn: !!document.querySelector("#lang.on")
+  }));
+  check("onboarding overlay is not blocking Study AI", !overlays.ob && !overlays.langOn, JSON.stringify(overlays));
 
   /* 1. A learner on Study AI has a real, visible control for the explainer. */
   const entry = await page.evaluate(() => {
