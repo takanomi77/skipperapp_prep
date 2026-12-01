@@ -338,3 +338,114 @@ var server = http.createServer(function (req, res) {
 server.listen(PORT, "0.0.0.0", function () {
   console.log("SKIPPER listening on 0.0.0.0:" + PORT + " · AI providers: " + (live().map(function (p) { return p.id; }).join(", ") || "none configured"));
 });
+
+/* ==========================================================================
+   Video previews — oEmbed / Open Graph metadata for lesson links.
+   No API key is needed. Results are cached in memory so a lesson list never
+   re-fetches the same link, and private hosts are refused.
+   ========================================================================== */
+var THUMB_CACHE = Object.create(null);
+var THUMB_TTL = 24 * 60 * 60 * 1000;
+
+function ytId(u) {
+  var m = String(u || "").match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,20})/);
+  return m ? m[1] : "";
+}
+function vimeoId(u) {
+  var m = String(u || "").match(/vimeo\.com\/(?:video\/)?(\d{4,12})/);
+  return m ? m[1] : "";
+}
+function privateHost(host) {
+  host = String(host || "").toLowerCase();
+  if (!host) return true;
+  if (host === "localhost" || /\.(local|internal|localdomain)$/.test(host)) return true;
+  var m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!m) return false;
+  var a = +m[1], b = +m[2];
+  return a === 0 || a === 10 || a === 127 || (a === 192 && b === 168) ||
+    (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254);
+}
+async function fetchSoon(url, ms) {
+  var ctl = new AbortController();
+  var to = setTimeout(function () { ctl.abort(); }, ms || 6000);
+  try {
+    var r = await fetch(url, {
+      signal: ctl.signal,
+      redirect: "follow",
+      headers: { "User-Agent": "SKIPPER/1.0 (+preview)", Accept: "application/json,text/html;q=0.9" }
+    });
+    if (!r.ok) return null;
+    return (await r.text()).slice(0, 200000);
+  } catch (e) {
+    return null;
+  } finally {
+    clearTimeout(to);
+  }
+}
+function metaContent(html, prop) {
+  var s = String(html || "");
+  var re1 = new RegExp("<meta[^>]+property=[\"']" + prop + "[\"'][^>]+content=[\"']([^\"']+)[\"']", "i");
+  var re2 = new RegExp("<meta[^>]+content=[\"']([^\"']+)[\"'][^>]+property=[\"']" + prop + "[\"']", "i");
+  var m = s.match(re1) || s.match(re2);
+  return m ? m[1] : "";
+}
+async function thumbHandler(res, reqUrl) {
+  var target = "";
+  try { target = new URL(reqUrl, "http://local").searchParams.get("url") || ""; } catch (e) { target = ""; }
+  target = String(target).trim().slice(0, 600);
+  if (!/^https?:\/\//i.test(target)) {
+    return json(res, 400, { ok: false, error: "a full http(s) video link is required" });
+  }
+  var hit = THUMB_CACHE[target];
+  if (hit && Date.now() - hit.at < THUMB_TTL) return json(res, 200, hit.value);
+
+  var out = { ok: false, url: target, provider: "link", id: "", thumb: "", title: "", embed: "", source: "" };
+  var yt = ytId(target), vm = vimeoId(target);
+
+  if (yt) {
+    out.provider = "youtube";
+    out.id = yt;
+    out.source = "youtube-oembed";
+    out.thumb = "https://i.ytimg.com/vi/" + yt + "/hqdefault.jpg";
+    out.embed = "https://www.youtube-nocookie.com/embed/" + yt;
+    var yj = await fetchSoon("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + yt));
+    if (yj) {
+      try {
+        var yd = JSON.parse(yj);
+        if (yd.title) out.title = String(yd.title).slice(0, 160);
+        if (yd.thumbnail_url) out.thumb = String(yd.thumbnail_url);
+      } catch (e) { /* keep the predictable thumbnail */ }
+    }
+    out.ok = !!out.thumb;
+  } else if (vm) {
+    out.provider = "vimeo";
+    out.id = vm;
+    out.source = "vimeo-oembed";
+    var vj = await fetchSoon("https://vimeo.com/api/oembed.json?url=" + encodeURIComponent("https://vimeo.com/" + vm));
+    if (vj) {
+      try {
+        var vd = JSON.parse(vj);
+        if (vd.title) out.title = String(vd.title).slice(0, 160);
+        if (vd.thumbnail_url) out.thumb = String(vd.thumbnail_url);
+        if (vd.embed_url) out.embed = String(vd.embed_url);
+      } catch (e) { /* leave empty */ }
+    }
+    out.ok = !!out.thumb;
+  } else {
+    var host = "";
+    try { host = new URL(target).hostname; } catch (e) { host = ""; }
+    if (privateHost(host)) return json(res, 400, { ok: false, error: "this link is not a public video page" });
+    out.source = "open-graph";
+    var page = await fetchSoon(target, 7000);
+    if (page) {
+      out.thumb = metaContent(page, "og:image");
+      out.title = (metaContent(page, "og:title") || (page.match(/<title>([^<]{1,160})<\/title>/i) || [])[1] || "")
+        .replace(/\s+/g, " ").trim();
+      out.ok = !!out.thumb;
+    }
+  }
+
+  if (out.thumb) out.thumb = String(out.thumb).replace(/^\/\//, "https://").slice(0, 500);
+  THUMB_CACHE[target] = { at: Date.now(), value: out };
+  return json(res, 200, out);
+}
