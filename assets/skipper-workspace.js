@@ -61,12 +61,37 @@
     });
   }
 
+  function libMeta(id) {
+    try {
+      var up = JSON.parse(localStorage.getItem("up") || "[]");
+      for (var i = 0; i < up.length; i++) if (up[i] && String(up[i].id) === String(id)) return up[i];
+    } catch (e) {}
+    return null;
+  }
+
   function getDoc(id) {
     return idbAll("resources").then(function (rows) {
-      for (var i = 0; i < rows.length; i++) if (String(rows[i].id) === String(id)) return rows[i];
-      var docs = (window.st && window.st.docs) || [];
-      for (var j = 0; j < docs.length; j++) if (String(docs[j].id) === String(id)) return docs[j];
-      return null;
+      var rec = null;
+      for (var i = 0; i < rows.length; i++) {
+        if (String(rows[i].id) === String(id)) { rec = rows[i]; break; }
+      }
+      if (!rec) {
+        var docs = (window.st && window.st.docs) || [];
+        for (var j = 0; j < docs.length; j++) {
+          if (String(docs[j].id) === String(id)) { rec = docs[j]; break; }
+        }
+      }
+      var meta = libMeta(id);
+      if (!rec) rec = meta;
+      if (!rec) return null;
+      /* The library index holds the extracted text. Merge it so documents saved
+         before the storage fix still open with their content. */
+      if (meta) {
+        rec.t = rec.t || meta.t;
+        rec.c = rec.c || meta.c;
+        if (!rec.x && meta.x) rec.x = meta.x;
+      }
+      return rec;
     });
   }
 

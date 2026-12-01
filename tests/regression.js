@@ -289,11 +289,15 @@ async function openLibrary(page) {
 
   /* a document long enough to paginate, uploaded through the real UI */
   var longText = [
-    "Cell Biology, Chapter 2. A prokaryote is a single-celled organism that has no membrane-bound nucleus. Bacteria are the best known prokaryotes, and their DNA floats freely in the cytoplasm. Because they lack a nucleus, prokaryotes reproduce quickly by binary fission.",
-    "The plasma membrane surrounds every living cell. It is a phospholipid bilayer studded with proteins that control which molecules enter and leave. Small uncharged molecules cross by diffusion, while ions and sugars need transport proteins.",
-    "The cytoplasm is the jelly-like substance inside the membrane where most metabolic reactions take place. Enzymes in the cytoplasm break down nutrients and build new molecules. Ribosomes, the sites of protein synthesis, are scattered through it.",
-    "Mitochondria are the power stations of the eukaryotic cell. They use oxygen and glucose to produce ATP through aerobic respiration. A cell that needs a lot of energy, such as a muscle cell, contains thousands of mitochondria.",
-    "The nucleus stores genetic material and coordinates cell activity. Inside it, chromatin condenses into chromosomes before division. The nuclear envelope has pores that let messenger RNA leave for the cytoplasm."
+    "Cell Biology, Chapter 2. A prokaryote is a single-celled organism that has no membrane-bound nucleus. Bacteria are the best known prokaryotes, and their DNA floats freely in the cytoplasm. Because they lack a nucleus, prokaryotes reproduce quickly by binary fission, which lets a population double in minutes when conditions are favourable.",
+    "The plasma membrane surrounds every living cell. It is a phospholipid bilayer studded with proteins that control which molecules enter and leave. Small uncharged molecules cross by diffusion, while ions and sugars need transport proteins to pass through the membrane.",
+    "The cytoplasm is the jelly-like substance inside the membrane where most metabolic reactions take place. Enzymes in the cytoplasm break down nutrients and build new molecules. Ribosomes, the sites of protein synthesis, are scattered through it in both prokaryotes and eukaryotes.",
+    "Mitochondria are the power stations of the eukaryotic cell. They use oxygen and glucose to produce ATP through aerobic respiration. A cell that needs a great deal of energy, such as a muscle cell, contains thousands of mitochondria, while a lazy fat cell contains far fewer.",
+    "The nucleus stores genetic material and coordinates cell activity. Inside it, chromatin condenses into chromosomes before division. The nuclear envelope has pores that let messenger RNA leave the nucleus and travel to the ribosomes in the cytoplasm.",
+    "Osmosis is the movement of water across a partially permeable membrane from a dilute solution to a concentrated one. Plant cells rely on osmosis to stay firm, and animal cells shrink when they lose water to a stronger surrounding solution.",
+    "Enzymes are biological catalysts that speed up reactions without being used up. Each enzyme has an active site shaped to fit one substrate, and the reaction is fastest at an optimum temperature and pH. Above the optimum the enzyme denatures and stops working.",
+    "Cell division allows organisms to grow and repair damaged tissue. In mitosis one parent cell produces two genetically identical daughter cells. Before division the DNA is copied, so each daughter cell receives a complete set of chromosomes.",
+    "Photosynthesis in plant cells converts light energy into chemical energy stored as glucose. Chlorophyll inside the chloroplast absorbs the light, and the plant releases oxygen as a by-product of splitting water molecules."
   ].join("\n\n");
 
   await openLibrary(page);

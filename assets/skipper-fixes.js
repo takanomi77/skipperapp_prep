@@ -136,31 +136,28 @@
     }
 
     var jobs = [];
+    var payload = {
+      id: doc.id,
+      t: doc.t,
+      c: doc.c,
+      x: String(text || "").slice(0, MAX_TEXT),
+      mime: extra.mime || "",
+      size: extra.size || 0,
+      at: rec.at
+    };
+    if (extra.bytes) payload.bytes = extra.bytes;
+    /* One record per document. Writing a second record with the same id used to
+       overwrite the extracted text with an empty string, so the reader opened
+       documents with a title but no body. */
     try {
-      jobs.push(idbPut("resources", rec));
+      jobs.push(idbPut("resources", payload));
     } catch (e2) {
       jobs.push(Promise.resolve(false));
-    }
-    if (extra.bytes) {
-      try {
-        jobs.push(idbPut("resources", {
-          id: doc.id,
-          t: doc.t,
-          c: doc.c,
-          x: "",
-          bytes: extra.bytes,
-          mime: extra.mime || "",
-          size: extra.size || 0,
-          at: rec.at
-        }));
-      } catch (e3) {
-        jobs.push(Promise.resolve(false));
-      }
     }
     try { if (typeof libAddSubject === "function") libAddSubject(doc.c); } catch (e4) {}
 
     return Promise.all(jobs).then(function (res) {
-      return { ok: true, dup: false, id: doc.id, bytes: res.length > 1 ? res[1] !== false : true };
+      return { ok: true, dup: false, id: doc.id, bytes: extra.bytes ? res[0] !== false : true };
     });
   }
 
