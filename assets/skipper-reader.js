@@ -375,21 +375,25 @@
     timer = setTimeout(check, delay || 60);
   }
 
+  /* Capture phase: the host app may clear the selection in its own bubble-phase
+     mouseup handler, so the selection has to be read before that handler runs. */
   document.addEventListener("mouseup", function (ev) {
     if (ev.target && ev.target.closest && ev.target.closest(".skr-bar,.skr-sheet")) return;
-    schedule(60);
-  });
+    var info = selectionInfo();
+    if (info) showBar(info); else hideBar();
+  }, true);
   document.addEventListener("touchend", function (ev) {
     if (ev.target && ev.target.closest && ev.target.closest(".skr-bar,.skr-sheet")) return;
     schedule(160);
-  });
+  }, true);
   document.addEventListener("keyup", function (ev) {
-    if (ev.shiftKey || ev.key === "Escape") schedule(40);
+    if (ev.key === "Escape") { hideBar(); return; }
+    if (ev.shiftKey) schedule(40);
   });
-  document.addEventListener("selectionchange", function () {
-    var sel = window.getSelection && window.getSelection();
-    if (!sel || sel.isCollapsed) hideBar();
-  });
+  document.addEventListener("mousedown", function (ev) {
+    if (ev.target && ev.target.closest && ev.target.closest(".skr-bar,.skr-sheet")) return;
+    hideBar();
+  }, true);
   window.addEventListener("scroll", hideBar, true);
   window.addEventListener("resize", hideBar);
 
