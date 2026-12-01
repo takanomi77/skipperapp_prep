@@ -160,8 +160,10 @@ async function dismissOverlays(page) {
     });
   }
   await page.waitForTimeout(600);
+  await dismissOverlays(page);
   if (await page.locator("#dsub").count()) {
     await page.locator("#dsub").fill("Biology");
+    await dismissOverlays(page);
     await page.locator('[data-c="dsave"]').first().click();
   }
   await page.waitForTimeout(1000);
