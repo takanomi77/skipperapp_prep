@@ -758,6 +758,104 @@ async function openLibrary(page) {
   });
   await page.waitForTimeout(300);
 
+  /* --- Phase 4: study profile personalizes dashboard and tutor --- */
+  await page.evaluate(function () {
+    try { localStorage.removeItem("studyg"); } catch (e) {}
+    try { if (typeof obDone === "function") obDone(); } catch (e) {}
+    try { closeSheet(); } catch (e) {}
+    try { st.tab = "Home"; render(); } catch (e) {}
+  });
+  await page.waitForTimeout(500);
+
+  check("Dashboard invites the study profile when it is unset", await page.evaluate(function () {
+    var c = document.getElementById("skg-card");
+    return !!c && /Make SKIPPER yours/.test(c.textContent || "");
+  }));
+
+  await page.locator('#skg-card [data-skg="open"]').first().click();
+  await page.waitForTimeout(450);
+  check("Study profile panel opens from the dashboard", (await page.locator("#skg-sheet .skg-panel").count()) > 0);
+
+  await page.locator('#skg-sheet [data-skg="pick"][data-field="goal"][data-v="exam"]').first().click();
+  await page.waitForTimeout(200);
+  await page.locator('#skg-sheet [data-skg="pick"][data-field="time"][data-v="30"]').first().click();
+  await page.waitForTimeout(200);
+  await page.locator('#skg-sheet [data-skg="pick"][data-field="challenge"][data-v="memory"]').first().click();
+  await page.waitForTimeout(300);
+
+  check("Study profile answers are stored", await page.evaluate(function () {
+    var c = JSON.parse(localStorage.getItem("studyg") || "{}");
+    return c.goal === "exam" && c.time === "30" && c.challenge === "memory";
+  }));
+
+  await page.locator('#skg-sheet .skg-done').first().click();
+  await page.waitForTimeout(450);
+
+  check("Dashboard shows a personalized focus for the answers", await page.evaluate(function () {
+    var c = document.getElementById("skg-card");
+    var t = c ? (c.textContent || "") : "";
+    return !!c && /Today.s focus/.test(t) && /Exam drill/.test(t) && /45-minute block/.test(t);
+  }));
+
+  await page.locator('#skg-card .skg-act').first().click();
+  await page.waitForTimeout(500);
+  check("Focus action opens the matching study area", await page.evaluate(function () {
+    return typeof st !== "undefined" && st.tab === "Practice";
+  }));
+
+  await page.evaluate(function () { try { st.tab = "Settings"; render(); } catch (e) {} });
+  await page.waitForTimeout(500);
+  check("Settings lists the saved study profile", await page.evaluate(function () {
+    var e = document.getElementById("skg-entry");
+    var t = e ? (e.textContent || "") : "";
+    return !!e && /Study profile/.test(t) && /Prepare for exams/.test(t) && /30.60 min/.test(t);
+  }));
+
+  check("Tutor prompt uses the study profile", await page.evaluate(function () {
+    var s = (typeof window.aiSystem === "function") ? String(window.aiSystem()) : "";
+    return /Prepare for exams/.test(s) && /Remembering information/.test(s) && /about 45 minutes a day/.test(s);
+  }));
+
+  await page.reload({ waitUntil: "load" });
+  await page.waitForTimeout(900);
+  await page.evaluate(function () {
+    try { if (typeof obDone === "function") obDone(); } catch (e) {}
+    try { st.tab = "Home"; render(); } catch (e) {}
+  });
+  await page.waitForTimeout(500);
+  check("Study profile and focus survive a refresh", await page.evaluate(function () {
+    var c = document.getElementById("skg-card");
+    var s = JSON.parse(localStorage.getItem("studyg") || "{}");
+    return !!c && /Exam drill/.test(c.textContent || "") && s.goal === "exam";
+  }));
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(400);
+  check("Focus card fits a narrow phone screen", await page.evaluate(function () {
+    var c = document.getElementById("skg-card");
+    return !!c && document.documentElement.scrollWidth <= window.innerWidth + 1 &&
+      c.getBoundingClientRect().width <= window.innerWidth + 1;
+  }));
+
+  await page.evaluate(function () { try { window.SKGoals.open(); } catch (e) {} });
+  await page.waitForTimeout(400);
+  check("Study profile panel fits a narrow phone screen", await page.evaluate(function () {
+    var p = document.querySelector("#skg-sheet .skg-panel");
+    return !!p && document.documentElement.scrollWidth <= window.innerWidth + 1 &&
+      p.getBoundingClientRect().width <= window.innerWidth + 1;
+  }));
+
+  await page.evaluate(function () { try { window.SKGoals.close(); } catch (e) {} });
+  await page.waitForTimeout(250);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  /* reset so later runs start from a neutral profile */
+  await page.evaluate(function () {
+    try { localStorage.removeItem("studyg"); } catch (e) {}
+    try { st.tab = "Home"; render(); } catch (e) {}
+  });
+  await page.waitForTimeout(300);
+
   check("No uncaught JavaScript errors", pageErrors.length === 0, pageErrors.slice(0, 3).join(" | "));
 
   await browser.close();
