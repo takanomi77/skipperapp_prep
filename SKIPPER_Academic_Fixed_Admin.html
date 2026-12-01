@@ -1368,7 +1368,7 @@ h2 small{text-transform:none;letter-spacing:0;font-size:10.5px;font-weight:600;c
  .vgallery{grid-template-columns:1fr}
 }
 /* the Visual tab is reached from Study AI, Maths and the Library */
-#screen[data-tab="Visual"] .nav{display:flex}
+body[data-tab="Visual"] .nav{display:flex}
 
 
 /* ---- account centre ---- */
@@ -5379,6 +5379,7 @@ function openNotifs(){
 }
 function openMore(){
  var items=[
+  {ic:"Stats",n:"Visual explainer",go:"Visual"},
   {ic:"Video",n:"Video Learning",go:"Video Learning"},
   {ic:"Practice",n:"Practice",go:"Practice"},
   {ic:"Stats",n:"Statistics",go:"Stats"},
@@ -6708,7 +6709,7 @@ function aiHtml(){
   +'<span class="chipbtn" data-c="toLib">'+icon("Library")+(st.doc?esc(st.doc.t.slice(0,18)):"Choose material")+'</span>'
   +'<span class="chipbtn" id="limpill" data-aip="models" role="button" title="AI models">'+icon("Study AI")+esc(modelLabel()).slice(0,16)+'</span>'
   +'<span class="chipbtn" data-c="chats">'+icon("Notes")+'History</span>'
-  +(st.doc?'<span class="chipbtn" data-aectl="doc">'+icon("Stats")+'Visual</span>':'')
+  +'<span class="chipbtn" data-aectl="'+(st.doc?'doc':'open')+'">'+icon("Stats")+'Visual</span>'
   +(st.msgs.length?'<span class="chipbtn" data-c="clearchat">'+icon("Practice")+'New chat</span>':'')+'</div>'
   +'<div class="hint aihint">Tap the arrow to send · ⌘/Ctrl + Enter works too</div>';
  return h;
@@ -8737,6 +8738,7 @@ function visHtml(){
  return h
 }
 function aeActions(key,v,el){
+ if(key==="open"){aeStop();AE.err="";AE.busy=false;go("Visual");return}
  if(key==="doc"){aeStart(st.doc?("Explain "+st.doc.t+" visually"):AE.topic);return}
  if(key==="ask"){
   var i=document.getElementById("vq");
