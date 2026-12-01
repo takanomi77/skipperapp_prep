@@ -818,6 +818,16 @@
 
   window.SKVideo = {
     open: function () { st.tab = "Video Learning"; V.cur = ""; refresh(); },
+    openId: function (id, tab) {
+      var r = rec(id);
+      st.tab = "Video Learning";
+      V.cur = r ? id : "";
+      V.tab = tab || "notes";
+      V.err = "";
+      refresh();
+      return !!r;
+    },
+    tab: function (t) { V.tab = t || "notes"; refresh(); },
     list: function () { return V.list; },
     count: function () { return V.list.length; },
     analyseLocal: function (title, text) { return analyseOnDevice(title, parseTranscript(text)); },
