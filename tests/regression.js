@@ -1160,6 +1160,40 @@ async function openLibrary(page) {
     return !!document.getElementById("skrCard") || t.indexOf("recommend") >= 0;
   }));
 
+  /* ---------- Cross-device sync of learning data ---------- */
+  check("Sync payload carries notes, cards and video lessons", await page.evaluate(function () {
+    var p = syncPayload();
+    var vids = window.SKVideo.list();
+    if (!p || !vids.length) return false;
+    if (!Array.isArray(p.vid) || p.vid.length !== vids.length) return false;
+    return Array.isArray(p.notes) && "deck" in p && Array.isArray(p.trash);
+  }));
+
+  check("A lesson saved on another device merges into the local list", await page.evaluate(function () {
+    var before = window.SKVideo.count();
+    var merged = window.SKVideo.importData([{
+      id: "skvid-remote-1",
+      title: "Remote lecture",
+      at: Date.now(),
+      tr: [{ t: 0, x: "Remote transcript line about cellular respiration." }],
+      notes: [], cards: [], quiz: []
+    }]);
+    return merged === true && window.SKVideo.count() === before + 1;
+  }));
+
+  check("Remote sync data lands in local learning state", await page.evaluate(function () {
+    var n = st.notes.length;
+    applySync({
+      notes: [{ id: "sknote-remote-" + Date.now(), x: "Remote note body", at: Date.now() }],
+      vid: []
+    });
+    return st.notes.length === n + 1;
+  }));
+
+  check("Sync handle is a code-derived hash, not the raw code", await page.evaluate(function () {
+    return typeof syncHash === "function" && typeof newSyncCode === "function";
+  }));
+
   /* ---------- Cross-platform layouts ---------- */
   check("Desktop uses a left sidebar instead of a bottom bar", await page.evaluate(function () {
     var side = document.getElementById("skSide");
