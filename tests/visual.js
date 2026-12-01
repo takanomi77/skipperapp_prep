@@ -81,11 +81,32 @@ async function ready() {
   await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => typeof window.render === "function", null, { timeout: 15000 });
   await page.waitForTimeout(600);
+  /* The intro splash is a full-screen layer at z-index 9999 that is dismissed
+     by tapping it (cursor:pointer). Left up, it intercepts every tap beneath. */
+  await page.evaluate(() => {
+    const s = document.getElementById("splash");
+    if (s) s.click();
+  });
+  await page
+    .waitForFunction(
+      () => {
+        const s = document.getElementById("splash");
+        return !s || s.classList.contains("out");
+      },
+      null,
+      { timeout: 8000 }
+    )
+    .catch(() => {});
   const overlays = await page.evaluate(() => ({
     ob: !!document.getElementById("ob"),
-    langOn: !!document.querySelector("#lang.on")
+    langOn: !!document.querySelector("#lang.on"),
+    splash: (function () {
+      const s = document.getElementById("splash");
+      return !!s && !s.classList.contains("out");
+    })()
   }));
   check("onboarding overlay is not blocking Study AI", !overlays.ob && !overlays.langOn, JSON.stringify(overlays));
+  check("intro splash is dismissed before testing", !overlays.splash);
 
   /* 1. A learner on Study AI has a real, visible control for the explainer. */
   const entry = await page.evaluate(() => {
