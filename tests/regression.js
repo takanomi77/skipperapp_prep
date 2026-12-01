@@ -278,6 +278,90 @@ async function openLibrary(page) {
   var afterDeleteReload = await readUp(page);
   check("Deletion survives a refresh", afterDeleteReload.length === 0, "count=" + afterDeleteReload.length);
 
+  /* ---------------- smart reader toolbar (selected text) ---------------- */
+  await page.evaluate(function () { try { closeSheet(); st.tab = "Home"; render(); } catch (e) {} });
+  await page.waitForTimeout(500);
+
+  async function selectSomeText() {
+    return page.evaluate(function () {
+      var nodes = document.querySelectorAll("p, h1, h2, h3, div, span");
+      for (var i = 0; i < nodes.length; i++) {
+        var n = nodes[i];
+        if (n.children.length) continue;
+        if (n.closest && n.closest(".skr-bar,.skr-sheet,input,textarea")) continue;
+        var t = String(n.textContent || "").trim();
+        if (t.length < 30) continue;
+        var box = n.getBoundingClientRect();
+        if (!box.width || !box.height) continue;
+        var rg = document.createRange();
+        rg.selectNodeContents(n);
+        var s = window.getSelection();
+        s.removeAllRanges();
+        s.addRange(rg);
+        document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+        return t.slice(0, 40);
+      }
+      return "";
+    });
+  }
+
+  var picked = await selectSomeText();
+  var barShown = await page.locator(".skr-bar").first().isVisible().catch(function () { return false; });
+  check("Selecting text opens the contextual toolbar", barShown, picked.slice(0, 18));
+
+  var actionCount = await page.locator(".skr-bar button").count();
+  check("Toolbar offers the eight real actions", actionCount === 8, "buttons=" + actionCount);
+
+  var notesBefore = await page.evaluate(function () {
+    try { return JSON.parse(localStorage.getItem("notes") || "[]").length; } catch (e) { return -1; }
+  });
+  await page.locator('[data-skr-act="note"]').first().click();
+  await page.waitForTimeout(700);
+
+  var savedNote = await page.evaluate(function () {
+    try {
+      var n = JSON.parse(localStorage.getItem("notes") || "[]");
+      return { count: n.length, text: n.length ? String(n[0].x || "") : "" };
+    } catch (e) { return { count: -1, text: "" }; }
+  });
+  check("Save note stores the selected text", savedNote.count === notesBefore + 1, "count=" + savedNote.count);
+  check("Saved note contains the selection itself", savedNote.text.indexOf(picked.slice(0, 18)) >= 0);
+
+  await page.reload({ waitUntil: "load" });
+  await page.waitForTimeout(900);
+  var notesAfterReload = await page.evaluate(function () {
+    try { return JSON.parse(localStorage.getItem("notes") || "[]").length; } catch (e) { return -1; }
+  });
+  check("Saved note survives a refresh", notesAfterReload === savedNote.count, "count=" + notesAfterReload);
+
+  /* AI action without a key must fail honestly, never fake an answer */
+  await selectSomeText();
+  await page.waitForTimeout(300);
+  await page.locator('[data-skr-act="explain"]').first().click();
+  await page.waitForTimeout(400);
+  var sheetOpen = await page.locator(".skr-sheet .skr-out").first().isVisible().catch(function () { return false; });
+  check("AI action opens a result sheet", sheetOpen);
+
+  var aiOutcome = "";
+  for (var t = 0; t < 40; t++) {
+    aiOutcome = await page.evaluate(function () {
+      var el = document.querySelector(".skr-sheet .skr-out");
+      return el ? String(el.textContent || "").trim() : "";
+    });
+    if (aiOutcome && aiOutcome.indexOf("Working on it") < 0) break;
+    await page.waitForTimeout(250);
+  }
+  check(
+    "Missing AI key is reported honestly",
+    /not set up|failed|not available|key/i.test(aiOutcome),
+    aiOutcome.slice(0, 60)
+  );
+  await page.evaluate(function () { try { closeSheet(); } catch (e) {} });
+  await page.evaluate(function () {
+    var s = document.querySelector(".skr-sheet");
+    if (s && s.parentNode) s.parentNode.removeChild(s);
+  });
+
   check("No uncaught JavaScript errors", pageErrors.length === 0, pageErrors.slice(0, 3).join(" | "));
 
   await browser.close();
