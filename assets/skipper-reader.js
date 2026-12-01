@@ -362,12 +362,17 @@
 
   function check() {
     var info = selectionInfo();
-    if (!info) return hideBar();
+    if (!info) {
+      var shown = bar && bar.__shownAt ? bar.__shownAt : 0;
+      if (Date.now() - shown > 600) hideBar();
+      return;
+    }
     if (bar && info.text === lastText) {
       place(info.box);
       return;
     }
     showBar(info);
+    if (bar) bar.__shownAt = Date.now();
   }
 
   function schedule(delay) {
@@ -390,6 +395,11 @@
     if (ev.key === "Escape") { hideBar(); return; }
     if (ev.shiftKey) schedule(40);
   });
+  /* Selection changes also drive the capsule: this covers touch selection
+     handles and selections created without a mouse, and keeps it in sync. */
+  document.addEventListener("selectionchange", function () {
+    schedule(80);
+  }, true);
   document.addEventListener("mousedown", function (ev) {
     if (ev.target && ev.target.closest && ev.target.closest(".skr-bar,.skr-sheet")) return;
     hideBar();
