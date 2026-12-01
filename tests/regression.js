@@ -192,6 +192,8 @@ async function openLibrary(page) {
   check("Rename is written to storage", !!(renamed[0] && renamed[0].t === "Photosynthesis Chapter 4"), renamed[0] && renamed[0].t);
 
   /* ---------------- notifications ---------------- */
+  await page.evaluate(function () { try { closeSheet(); st.tab = "Home"; render(); } catch (e) {} });
+  await page.waitForTimeout(600);
   var bell = page.locator('[data-set="notifs"]').first();
   check("Notification bell exists", (await bell.count()) > 0);
   await bell.click();
