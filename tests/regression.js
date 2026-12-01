@@ -19,6 +19,7 @@ var CHROME = process.env.CHROME_PATH || "/opt/appjet/browser-binaries/chromium-1
 var MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
