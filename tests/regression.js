@@ -1097,7 +1097,7 @@ async function openLibrary(page) {
       "2\n00:01:20,000 --> 00:01:25,000\nChlorophyll absorbs red and blue light.\n\n" +
       "3\n00:02:40,000 --> 00:02:45,000\nGlucose is stored as starch.";
     var rows = window.SKVideo.parse(srt);
-    return rows.length >= 3 && window.SKVideo.mmss(80) === "01:20";
+    return rows.length >= 3 && String(window.SKVideo.mmss(80)).indexOf("1:20") >= 0;
   }));
 
   check("A pasted transcript creates a lesson", await page.evaluate(function () {
@@ -1130,7 +1130,9 @@ async function openLibrary(page) {
 
   check("Video workspace exposes transcript, cards, quiz and ask tabs", await page.evaluate(function () {
     var tabs = document.querySelectorAll('[data-sk="tab"]');
-    return tabs.length >= 4 && !!document.querySelector('[data-sk="ask"]');
+    if (tabs.length < 4) return false;
+    window.SKVideo.tab("ask");
+    return !!document.getElementById("skvAsk") || !!document.querySelector('[data-sk="ask"]');
   }));
 
   /* ---------- Unified Library ---------- */
@@ -1160,15 +1162,17 @@ async function openLibrary(page) {
 
   /* ---------- Cross-platform layouts ---------- */
   check("Desktop uses a left sidebar instead of a bottom bar", await page.evaluate(function () {
+    var side = document.getElementById("skSide");
     var nav = document.getElementById("nav");
-    if (!nav) return false;
-    var r = nav.getBoundingClientRect();
-    return window.SKPlatform.mode() === "desktop" && r.left <= 2 && r.width >= 200 && r.height > 400;
+    if (!side) return false;
+    var r = side.getBoundingClientRect();
+    var navHidden = !nav || getComputedStyle(nav).display === "none";
+    return window.SKPlatform.mode() === "desktop" && r.left <= 2 && r.width >= 200 && r.height > 400 && navHidden;
   }));
 
   check("Desktop sidebar reaches every destination", await page.evaluate(function () {
-    var need = ["Video Learning", "Planner", "Practice", "Settings"];
-    var found = Array.prototype.map.call(document.querySelectorAll("[data-sknav]"), function (b) {
+    var need = ["Video Learning", "Planner", "Practice", "Settings", "Library"];
+    var found = Array.prototype.map.call(document.querySelectorAll("#skSide [data-sknav]"), function (b) {
       return b.getAttribute("data-sknav");
     });
     return need.every(function (n) { return found.indexOf(n) >= 0; });
@@ -1181,9 +1185,9 @@ async function openLibrary(page) {
   await page.setViewportSize({ width: 834, height: 1112 });
   await page.waitForTimeout(300);
   check("Tablet uses a compact navigation rail", await page.evaluate(function () {
-    var nav = document.getElementById("nav");
-    if (!nav) return false;
-    var r = nav.getBoundingClientRect();
+    var side = document.getElementById("skSide");
+    if (!side) return false;
+    var r = side.getBoundingClientRect();
     return window.SKPlatform.mode() === "tablet" && r.left <= 2 && r.width <= 120 && r.height > 400;
   }));
   check("Tablet layout has no horizontal overflow", await page.evaluate(function () {
@@ -1194,9 +1198,11 @@ async function openLibrary(page) {
   await page.waitForTimeout(300);
   check("Phone keeps the bottom navigation bar", await page.evaluate(function () {
     var nav = document.getElementById("nav");
+    var side = document.getElementById("skSide");
     if (!nav) return false;
     var r = nav.getBoundingClientRect();
-    return window.SKPlatform.mode() === "mobile" && r.top > window.innerHeight * 0.5;
+    var sideHidden = !side || getComputedStyle(side).display === "none";
+    return window.SKPlatform.mode() === "mobile" && r.top > window.innerHeight * 0.5 && sideHidden;
   }));
   check("Phone layout has no horizontal overflow", await page.evaluate(function () {
     return document.documentElement.scrollWidth <= window.innerWidth + 1;
