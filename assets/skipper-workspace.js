@@ -181,6 +181,12 @@
       + '<span class="skx-hlc"></span></div>';
     document.body.appendChild(root);
     root.addEventListener("click", onClick);
+    /* Keep the text selection alive when the Highlight button is pressed,
+       otherwise mousedown collapses it before the click handler reads it. */
+    root.addEventListener("mousedown", function (ev) {
+      var t = ev.target;
+      if (t && t.closest && t.closest('[data-skx="hl"]')) ev.preventDefault();
+    });
     return root;
   }
 
