@@ -434,8 +434,14 @@
     if (langDlg && langDlg.classList.contains("on")) langDlg.classList.remove("on");
     el.style.zIndex = "400";
     var saved = "";
-    try { saved = localStorage.getItem("lang") || ""; } catch (e) { saved = ""; }
-    if (saved) {
+    try {
+      saved = localStorage.getItem("lang") || "";
+      /* The app stores the language as a JSON string, e.g. "en" (with quotes). */
+      if (saved.charAt(0) === '"') {
+        try { saved = JSON.parse(saved); } catch (e2) { saved = saved.replace(/["']/g, ""); }
+      }
+    } catch (e) { saved = ""; }
+    if (saved && /^[A-Za-z0-9_-]+$/.test(saved)) {
       var cur = el.querySelector('[data-sklang="' + saved + '"]');
       if (cur) cur.classList.add("on");
     }
