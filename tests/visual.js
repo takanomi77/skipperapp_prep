@@ -85,7 +85,10 @@ async function ready() {
       visible: r.width > 0 && r.height > 0,
       onscreen: r.left >= 0 && r.right <= window.innerWidth + 1,
       top: r.top,
-      hit: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el
+      hit: (function () {
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !!top && (top === el || el.contains(top));
+      })()
     };
   });
   check("Study AI shows a Visual explainer control", entry.found && entry.visible, entry.label);
