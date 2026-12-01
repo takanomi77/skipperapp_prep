@@ -6641,7 +6641,7 @@ function legacyHome(){
 }
 function legacyLibrary(){
  var h='<h1>Library</h1><div class="sub">'+allDocs().length+' materials · '+st.up.length+' uploaded</div>';
- h+='<div class="card pad" style="padding:13px"><div class="ghost" data-l="upload" style="background:transparent;border:0">'+icon("Library")+' Upload from phone</div><input id="file" type="file" accept=".txt,.md,.csv,text/*" style="display:none"></div>';
+ h+='<div class="card pad" style="padding:13px"><div class="ghost" data-l="upload" style="background:transparent;border:0">'+icon("Library")+' Upload from phone</div><input id="filelegacy" type="file" accept=".txt,.md,.csv,text/*" style="display:none"></div>';
  var gs=["g1","g2","g3","g4","g5"];
  h+='<h2>Your collection<small>'+allDocs().length+' files</small></h2><div class="tiles">';
  allDocs().slice(0,3).forEach(function(d,i){
@@ -6936,7 +6936,7 @@ function homeHtml(){
  var h=remBanners()+'<div class="v7top"><span class="v7av"><img src="'+ART.face+'" alt=""></span>'
   +'<div class="v7hi"><b>'+dayHello()+(hiName?", "+esc(hiName):"")+'! <span class="v7wave">\uD83D\uDC4B</span></b>'
   +'<i>Keep going, captain!</i></div>'
-  +'<span class="v7bell" data-set="notifs" role="button" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d="M18 8.8a6 6 0 1 0-12 0c0 4.8-2 6.2-2 6.2h16s-2-1.4-2-6.2"/><path d="M10.4 19.2a2 2 0 0 0 3.2 0"/></svg>'+(st.rem.length?'<i></i>':'')+'</span></div>'
+  +'<span class="v7bell" data-set="notifs" role="button" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d="M18 8.8a6 6 0 1 0-12 0c0 4.8-2 6.2-2 6.2h16s-2-1.4-2-6.2"/><path d="M10.4 19.2a2 2 0 0 0 3.2 0"/></svg>'+(st.rem.length||(window.notifUnread&&notifUnread())?'<i></i>':'')+'</span></div>'
   +'<div class="v7prog"><div class="v7ptxt"><div class="v7plab">Your progress</div>'
   +'<div class="v7pval">'+overall+'<i>%</i></div>'
   +'<div class="v7pd">'+started+' of '+docs.length+' materials \u00b7 '+st.sess+' sessions</div></div>'
@@ -10063,4 +10063,4 @@ document.addEventListener("click",function(e){
  else toast("Could not update reports");
 },true);
 
-</script></body></html>
+</script><script src="assets/skipper-fixes.js"></script></body></html>

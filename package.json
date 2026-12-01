@@ -1,0 +1,10 @@
+{
+  "name": "skipper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SKIPPER academic learning platform",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/regression.js"
+  }
+}
