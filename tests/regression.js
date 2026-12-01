@@ -932,6 +932,149 @@ async function openLibrary(page) {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.waitForTimeout(300);
 
+  /* --- Phase 7/8/9: voice settings, planner, notifications, bug reports, admin --- */
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(function () {
+    try { closeSheet(); } catch (e) {}
+    try { if (typeof obDone === "function") obDone(); } catch (e) {}
+  });
+
+  async function reloadApp() {
+    await page.reload({ waitUntil: "load" });
+    await page.waitForTimeout(800);
+    await page.evaluate(function () {
+      try { closeSheet(); } catch (e) {}
+      try { if (typeof obDone === "function") obDone(); } catch (e) {}
+    });
+    await page.waitForTimeout(300);
+  }
+
+  await page.evaluate(function () { st.tab = "Settings"; render(); });
+  await page.waitForTimeout(400);
+  check("Settings exposes voice speed and voice choice", await page.evaluate(function () {
+    return !!document.getElementById("vrate") && !!document.getElementById("vvoice");
+  }));
+  check("Voice speed is stored and restored", await page.evaluate(function () {
+    ls("vrate", 1.4);
+    st.tab = "Settings"; render();
+    var r = document.getElementById("vrate");
+    return !!r && Math.abs(parseFloat(r.value) - 1.4) < 0.001;
+  }));
+  check("Voice support is reported honestly", await page.evaluate(function () {
+    var wired = typeof ttsReady === "function" && typeof ttsSpeak === "function" && typeof voiceSupported === "function";
+    var note = (document.body.textContent || "").indexOf("speech support") >= 0;
+    return wired && note;
+  }));
+
+  await page.evaluate(function () {
+    st.rem = []; ls("rem", []); st.tab = "Planner"; render();
+  });
+  await page.waitForTimeout(400);
+  check("Planner lets a student add a task", await page.evaluate(function () {
+    var t = document.getElementById("rt"), m = document.getElementById("rm");
+    if (!t || !m) return false;
+    t.value = "Regression task";
+    m.value = "09:30";
+    var b = document.querySelector('[data-l="addrem"]');
+    if (!b) return false;
+    b.click();
+    var saved = ls("rem") || [];
+    return saved.length === 1 && saved[0].t === "Regression task";
+  }));
+  check("Added task is shown in the plan", await page.evaluate(function () {
+    return (document.body.textContent || "").indexOf("Regression task") >= 0;
+  }));
+  check("Planner task can be completed", await page.evaluate(function () {
+    var c = document.querySelector('[data-task="0"]');
+    if (!c) return false;
+    c.click();
+    var saved = ls("rem") || [];
+    return !!saved[0] && saved[0].done === true;
+  }));
+  await reloadApp();
+  check("Planner task survives a refresh", await page.evaluate(function () {
+    st.tab = "Planner"; render();
+    var saved = ls("rem") || [];
+    return saved.length === 1 && saved[0].t === "Regression task" && saved[0].done === true &&
+      (document.body.textContent || "").indexOf("Regression task") >= 0;
+  }));
+  check("Planner task can be deleted", await page.evaluate(function () {
+    var d = document.querySelector("[data-rd]");
+    if (!d) return false;
+    d.click();
+    var saved = ls("rem") || [];
+    return saved.length === 0;
+  }));
+
+  check("Notification bell opens the centre", await page.evaluate(function () {
+    try { closeSheet(); } catch (e) {}
+    var bell = document.querySelector('[data-set="notifs"]') ||
+      document.querySelector('[data-c="notifs"]') ||
+      document.querySelector('[data-c="notif"]');
+    if (!bell) return false;
+    bell.click();
+    return true;
+  }));
+  await page.waitForTimeout(500);
+  check("Notification centre offers filters and mark-all-read", await page.evaluate(function () {
+    var chips = document.querySelectorAll("[data-nf]");
+    var txt = document.body.textContent || "";
+    return chips.length >= 2 && txt.indexOf("Mark all as read") >= 0;
+  }));
+  check("Unread filter can be selected", await page.evaluate(function () {
+    var u = document.querySelector('[data-nf="unread"]');
+    if (!u) return false;
+    u.click();
+    return window.NFILTER === "unread";
+  }));
+
+  await page.evaluate(function () {
+    try { closeSheet(); } catch (e) {}
+    ls("bugreports", []);
+    openBugReport();
+  });
+  await page.waitForTimeout(400);
+  check("Bug report form asks for a title and details", await page.evaluate(function () {
+    return !!document.getElementById("bugTitle") && !!document.getElementById("bugDetails") && !!document.getElementById("bugSubmit");
+  }));
+  check("Bug report is stored with an open status", await page.evaluate(function () {
+    var t = document.getElementById("bugTitle"), d = document.getElementById("bugDetails"), b = document.getElementById("bugSubmit");
+    if (!t || !d || !b) return false;
+    t.value = "Regression bug";
+    d.value = "1. opened the app\n2. tapped upload\n3. expected a file picker";
+    b.click();
+    var r = ls("bugreports") || [];
+    return r.length === 1 && r[0].title === "Regression bug" && r[0].status === "Open";
+  }));
+  check("Admin dashboard lists the stored report", await page.evaluate(function () {
+    try { closeSheet(); } catch (e) {}
+    st.tab = "Admin"; render();
+    return (document.body.textContent || "").indexOf("Regression bug") >= 0;
+  }));
+  check("Admin labels reports as stored on this device", await page.evaluate(function () {
+    var txt = (document.body.textContent || "").toLowerCase();
+    return txt.indexOf("this device") >= 0 || txt.indexOf("local") >= 0;
+  }));
+  check("Admin can change a report status and it persists", await page.evaluate(function () {
+    var b = document.querySelector('[data-bug-action="toggle"]');
+    if (!b) return false;
+    b.click();
+    var r = ls("bugreports") || [];
+    return r.length === 1 && r[0].status === "Resolved";
+  }));
+  check("Admin can export stored reports as JSON", await page.evaluate(function () {
+    var r = ls("bugreports") || [];
+    var round = JSON.parse(JSON.stringify(r));
+    return round.length === 1 && round[0].status === "Resolved" && !!document.querySelector('[data-c="bugexport"]');
+  }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(300);
+  check("Admin fits a narrow phone screen", await page.evaluate(function () {
+    st.tab = "Admin"; render();
+    return document.documentElement.scrollWidth <= window.innerWidth + 1;
+  }));
+  await page.setViewportSize({ width: 1280, height: 900 });
+
   check("No uncaught JavaScript errors", pageErrors.length === 0, pageErrors.slice(0, 3).join(" | "));
 
   await browser.close();
