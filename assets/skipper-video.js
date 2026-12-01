@@ -807,10 +807,10 @@
   /* hook the screen into the app router */
   var _render = window.render;
   window.render = function () {
-    if (typeof _render === "function") _render.apply(this, arguments);
+    try { if (typeof _render === "function") _render.apply(this, arguments); } catch (e) {}
     if (st && st.tab === "Video Learning") {
       var host = document.getElementById("screen");
-      if (host) host.innerHTML = html();
+      if (host) { try { host.innerHTML = html(); } catch (e) {} }
     }
   };
 
