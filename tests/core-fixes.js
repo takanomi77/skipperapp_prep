@@ -78,18 +78,10 @@ function measure(sel) {
       if (chips >= 3) break;
       await page.evaluate(() => {
         const o = document.getElementById("ob");
-        const chk = o.querySelector('.obcheck:not(.on), [data-ob="accept"]:not(.on)');
-        if (chk) chk.click();
+        const pick = o.querySelector('.obcheck:not(.on), .rolecard:not(.on), .obopt:not(.on)');
+        if (pick) pick.click();
       });
-      await page.waitForTimeout(300);
-      await page.evaluate(() => {
-        const o = document.getElementById("ob");
-        if (!o.querySelector(".obcta:not(.off)")) {
-          const opt = o.querySelector('.obopt:not(.on), [data-opt], [data-ob="opt"], .obcard');
-          if (opt) opt.click();
-        }
-      });
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(350);
       await page.evaluate(() => {
         const cta = document.querySelector("#ob .obcta:not(.off)");
         if (cta) cta.click();
