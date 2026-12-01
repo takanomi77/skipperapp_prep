@@ -590,6 +590,10 @@ async function openLibrary(page) {
     await page.evaluate(function () {
       try { if (typeof obDone === "function") obDone(); } catch (e) {}
       try { closeSheet(); } catch (e) {}
+      /* The panel deliberately stays open so changes preview live; clear any
+         previous instance so the Settings entry is not covered by its overlay. */
+      var old = document.getElementById("skxa-sheet");
+      if (old && old.parentNode) old.parentNode.removeChild(old);
       try { st.tab = "Settings"; render(); } catch (e) {}
     });
     await page.waitForTimeout(500);
