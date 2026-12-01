@@ -1,0 +1,169 @@
+  /* ---------------- workspace appearance (Phase 3 / Phase 10) ---------------- */
+  async function openAppearance() {
+    await page.evaluate(function () {
+      try { if (typeof obDone === "function") obDone(); } catch (e) {}
+      try { closeSheet(); } catch (e) {}
+      try { st.tab = "Settings"; render(); } catch (e) {}
+    });
+    await page.waitForTimeout(500);
+    var entry = page.locator('#skxa-entry [data-skxa="open"]').first();
+    if (await entry.count()) await entry.click();
+    await page.waitForTimeout(400);
+  }
+
+  await page.evaluate(function () {
+    try { if (typeof obDone === "function") obDone(); } catch (e) {}
+    try { closeSheet(); } catch (e) {}
+    try { st.tab = "Settings"; render(); } catch (e) {}
+  });
+  await page.waitForTimeout(600);
+
+  check("Settings offers a Workspace appearance section", (await page.locator("#skxa-entry").count()) > 0);
+
+  await openAppearance();
+  check("Appearance panel opens", (await page.locator("#skxa-sheet .skxa-card").count()) > 0);
+  var wpCount = await page.locator("#skxa-sheet [data-skxa-wp]").count();
+  check("Panel offers curated wallpapers", wpCount >= 7, "n=" + wpCount);
+  var accCount = await page.locator("#skxa-sheet [data-skxa-accent]").count();
+  check("Panel offers accent choices", accCount >= 5, "n=" + accCount);
+
+  /* --- dark mode applies and survives a refresh (SK-020) --- */
+  await page.locator('#skxa-sheet [data-skxa-theme="dark"]').first().click();
+  await page.waitForTimeout(350);
+  check("Dark mode applies immediately", await page.evaluate(function () {
+    return document.documentElement.getAttribute("data-theme") === "dark";
+  }));
+
+  await page.reload({ waitUntil: "load" });
+  await page.waitForTimeout(1000);
+  await page.evaluate(function () { try { if (typeof obDone === "function") obDone(); } catch (e) {} });
+  check("Dark mode survives a refresh", await page.evaluate(function () {
+    var pref = null;
+    try { pref = JSON.parse(localStorage.getItem("theme") || "null"); } catch (e) {}
+    return document.documentElement.getAttribute("data-theme") === "dark" && pref === "dark";
+  }));
+
+  /* --- curated wallpaper (SK-021) --- */
+  await openAppearance();
+  await page.locator('#skxa-sheet [data-skxa-wp="ocean"]').first().click();
+  await page.waitForTimeout(400);
+  check("Curated wallpaper is applied", await page.evaluate(function () {
+    var w = document.getElementById("wp");
+    return !!w && w.style.backgroundImage.indexOf("linear-gradient") >= 0 && w.style.opacity === "1";
+  }));
+
+  /* --- blur + opacity sliders --- */
+  await page.locator("#skxa-sheet [data-skxa-blur]").fill("6");
+  await page.waitForTimeout(250);
+  await page.locator("#skxa-sheet [data-skxa-dim]").fill("30");
+  await page.waitForTimeout(250);
+  check("Background blur is applied", await page.evaluate(function () {
+    var w = document.getElementById("wp");
+    return !!w && w.style.filter.indexOf("blur(6px)") >= 0;
+  }));
+  check("Background opacity is applied", await page.evaluate(function () {
+    return document.documentElement.style.getPropertyValue("--skxa-dim").trim() === "0.3";
+  }));
+
+  /* --- accent --- */
+  await page.locator('#skxa-sheet [data-skxa-accent="ocean"]').first().click();
+  await page.waitForTimeout(300);
+  check("Accent choice is applied", await page.evaluate(function () {
+    return document.documentElement.style.getPropertyValue("--accent").trim() === "#528DBB";
+  }));
+
+  /* --- personal photo upload goes to IndexedDB, not localStorage --- */
+  var tinyPng = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64"
+  );
+  await page.setInputFiles("#skxa-sheet [data-skxa-file]", { name: "wall.png", mimeType: "image/png", buffer: tinyPng });
+  await page.waitForTimeout(900);
+  check("Uploaded wallpaper is stored in IndexedDB", await page.evaluate(function () {
+    return new Promise(function (res) {
+      try {
+        var r = indexedDB.open("skipper_appearance", 1);
+        r.onsuccess = function () {
+          var d = r.result;
+          var t = d.transaction("wp", "readonly");
+          var q = t.objectStore("wp").get("custom");
+          q.onsuccess = function () { res(!!(q.result && q.result.data)); };
+          q.onerror = function () { res(false); };
+        };
+        r.onerror = function () { res(false); };
+      } catch (e) { res(false); }
+    });
+  }));
+  check("Photo upload does not bloat localStorage", await page.evaluate(function () {
+    var raw = localStorage.getItem("wpcfg") || "";
+    return raw.length < 200;
+  }));
+  check("Uploaded wallpaper is shown", await page.evaluate(function () {
+    var w = document.getElementById("wp");
+    return !!w && w.style.backgroundImage.indexOf("data:image") >= 0;
+  }));
+
+  /* --- everything above survives a refresh --- */
+  await page.reload({ waitUntil: "load" });
+  await page.waitForTimeout(1200);
+  await page.evaluate(function () { try { if (typeof obDone === "function") obDone(); } catch (e) {} });
+  check("Wallpaper, blur and accent survive a refresh", await page.evaluate(function () {
+    var w = document.getElementById("wp");
+    var cfg = JSON.parse(localStorage.getItem("wpcfg") || "{}");
+    return !!w &&
+      w.style.backgroundImage.indexOf("data:image") >= 0 &&
+      w.style.filter.indexOf("blur(6px)") >= 0 &&
+      cfg.kind === "custom" &&
+      cfg.blur === 6 &&
+      cfg.dim === 30 &&
+      document.documentElement.style.getPropertyValue("--accent").trim() === "#528DBB";
+  }));
+
+  /* --- removal returns to the plain canvas --- */
+  await openAppearance();
+  await page.locator('#skxa-sheet [data-skxa-wp="none"]').first().click();
+  await page.waitForTimeout(450);
+  check("Removing the wallpaper clears it", await page.evaluate(function () {
+    var w = document.getElementById("wp");
+    var cfg = JSON.parse(localStorage.getItem("wpcfg") || "{}");
+    return !!w && (w.style.backgroundImage === "none" || w.style.backgroundImage === "") && cfg.kind === "none";
+  }));
+
+  /* --- reading surface stays distraction-free under a wallpaper --- */
+  await openAppearance();
+  await page.locator('#skxa-sheet [data-skxa-wp="gold"]').first().click();
+  await page.waitForTimeout(350);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(250);
+  check("Reader page keeps a solid background with a wallpaper on", await page.evaluate(function () {
+    var pageEl = document.querySelector(".skx-page");
+    if (!pageEl) return true;
+    var bg = getComputedStyle(pageEl).backgroundColor;
+    return bg.indexOf("255, 255, 255") >= 0 || bg.indexOf("rgb(255") === 0;
+  }));
+
+  /* --- narrow Android screen must not overflow --- */
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openAppearance();
+  check("Appearance panel fits a narrow phone screen", await page.evaluate(function () {
+    var card = document.querySelector("#skxa-sheet .skxa-card");
+    if (!card) return false;
+    return document.documentElement.scrollWidth <= window.innerWidth + 1 &&
+      card.getBoundingClientRect().width <= window.innerWidth + 1;
+  }));
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  /* leave a clean, neutral appearance for later runs */
+  await page.evaluate(function () {
+    try {
+      window.SKAppearance.setWallpaper("none");
+      window.SKAppearance.setTheme("auto");
+      window.SKAppearance.setAccent("default");
+      window.SKAppearance.setBlur(0);
+      window.SKAppearance.setDim(55);
+    } catch (e) {}
+  });
+  await page.waitForTimeout(300);
+
