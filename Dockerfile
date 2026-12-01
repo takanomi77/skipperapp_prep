@@ -2,7 +2,7 @@ FROM node:26-alpine
 
 WORKDIR /app
 
-RUN echo "os-refresh 2026-12-01" && apk upgrade --no-cache
+RUN echo "os-refresh 2026-12-01.175601" && apk upgrade --no-cache
 
 COPY . .
 
