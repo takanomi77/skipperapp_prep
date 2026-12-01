@@ -6,11 +6,30 @@
 var http = require("http");
 var fs = require("fs");
 var path = require("path");
+var os = require("os");
 
 var ROOT = __dirname;
 var PORT = Number(process.env.PORT || 3000);
 var ENTRY = "SKIPPER_Academic_Fixed_Admin.html";
-var DATA = path.join(ROOT, "data");
+var DATA = process.env.DATA_DIR || path.join(ROOT, "data");
+/* The runtime user may not own the app directory (the image runs as non-root),
+   so resolve the first writable location instead of assuming one. */
+var DATA_CANDIDATES = [DATA, path.join(os.tmpdir(), "skipper-sync")];
+function writableDir(d) {
+  try {
+    fs.mkdirSync(d, { recursive: true });
+    fs.accessSync(d, fs.constants.W_OK);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+function dataDir() {
+  for (var i = 0; i < DATA_CANDIDATES.length; i++) {
+    if (writableDir(DATA_CANDIDATES[i])) return DATA_CANDIDATES[i];
+  }
+  return DATA_CANDIDATES[DATA_CANDIDATES.length - 1];
+}
 var MAX_BODY = 12 * 1024 * 1024;
 
 var MIME = {
@@ -214,7 +233,12 @@ async function transcribe(req, res) {
 
 /* ---- Sync store (per instance, file backed) ----------------------------- */
 function syncPath(h) {
-  return path.join(DATA, safeHandle(h) + ".json");
+  return path.join(dataDir(), safeHandle(h) + ".json");
+}
+function syncCandidates(h) {
+  var id = safeHandle(h), out = [];
+  for (var i = 0; i < DATA_CANDIDATES.length; i++) out.push(path.join(DATA_CANDIDATES[i], id + ".json"));
+  return out;
 }
 async function syncPost(req, res, h) {
   var id = safeHandle(h);
@@ -223,7 +247,8 @@ async function syncPost(req, res, h) {
   var body = parseJson(raw);
   if (!body) return json(res, 400, { error: "invalid JSON body" });
   try {
-    fs.mkdirSync(DATA, { recursive: true });
+    var dir = dataDir();
+    fs.mkdirSync(dir, { recursive: true });
     var tmp = syncPath(id) + ".tmp";
     fs.writeFileSync(tmp, JSON.stringify({ at: Date.now(), data: body }));
     fs.renameSync(tmp, syncPath(id));
@@ -235,14 +260,15 @@ async function syncPost(req, res, h) {
 function syncGet(res, h) {
   var id = safeHandle(h);
   if (!id) return json(res, 400, { error: "handle is required" });
-  try {
-    var txt = fs.readFileSync(syncPath(id), "utf8");
-    var row = parseJson(txt);
-    if (!row) return json(res, 404, { error: "no saved data" });
-    return json(res, 200, row.data || {});
-  } catch (e) {
-    return json(res, 404, { error: "no saved data for that handle" });
+  var paths = syncCandidates(id);
+  for (var i = 0; i < paths.length; i++) {
+    try {
+      var txt = fs.readFileSync(paths[i], "utf8");
+      var row = parseJson(txt);
+      if (row) return json(res, 200, row.data || {});
+    } catch (e) {}
   }
+  return json(res, 404, { error: "no saved data for that handle" });
 }
 
 /* ---- HTTP --------------------------------------------------------------- */
