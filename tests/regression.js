@@ -86,18 +86,26 @@ async function openLibrary(page) {
     try {
       localStorage.setItem("lang", JSON.stringify("en"));
       localStorage.setItem("tour", JSON.stringify("done"));
+      /* returning user: onboarding already completed */
+      localStorage.setItem("ob", JSON.stringify({ v: 1, at: Date.now() }));
     } catch (e) {}
   });
 
   await page.goto("http://127.0.0.1:" + started.port + "/", { waitUntil: "load" });
   await page.waitForTimeout(900);
   await page.evaluate(function () {
+    try { if (typeof obDone === "function") obDone(); } catch (e) {}
     try { if (typeof closeSheet === "function") closeSheet(); } catch (e) {}
     try {
       var nodes = document.querySelectorAll("#tour.on,#lang.on,#sheet.on");
       for (var i = 0; i < nodes.length; i++) nodes[i].className = nodes[i].className.replace(/\s*on/, "");
     } catch (e) {}
   });
+  await page.waitForTimeout(500);
+  check("Onboarding overlay does not block the workspace", await page.evaluate(function () {
+    var el = document.getElementById("ob");
+    return !el || el.className.indexOf("out") >= 0;
+  }));
 
   /* ---------------- upload from device ---------------- */
   await openLibrary(page);
