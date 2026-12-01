@@ -427,6 +427,18 @@
     if (!el) return;
     el.innerHTML = extraHtml(stepNow());
     wireExtra(el);
+    /* The app's own language dialog (#lang, z-index 340) opens on first launch and
+       otherwise sits on top of these steps and swallows every tap. Close it and lift
+       the onboarding above it so the flow is genuinely usable and modal. */
+    var langDlg = doc.getElementById("lang");
+    if (langDlg && langDlg.classList.contains("on")) langDlg.classList.remove("on");
+    el.style.zIndex = "400";
+    var saved = "";
+    try { saved = localStorage.getItem("lang") || ""; } catch (e) { saved = ""; }
+    if (saved) {
+      var cur = el.querySelector('[data-sklang="' + saved + '"]');
+      if (cur) cur.classList.add("on");
+    }
   };
 
   window.obStep = function (n) {
