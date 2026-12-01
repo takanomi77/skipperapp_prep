@@ -312,6 +312,7 @@ var server = http.createServer(function (req, res) {
     if (req.method === "POST") return syncPost(req, res, h).catch(function () { json(res, 500, { error: "sync failed" }); });
     return syncGet(res, h);
   }
+  if (url === "/api/thumb") return thumbHandler(res, req.url);
   if (url.indexOf("/api/") === 0) return json(res, 404, { error: "unknown endpoint" });
 
   if (url === "/" || url === "") url = "/" + ENTRY;
