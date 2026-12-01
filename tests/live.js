@@ -38,6 +38,20 @@ async function postJson(route, body) {
   return { status: r.status, data: data, text: text };
 }
 
+/* Splash, first-run tour, language sheet and onboarding are dismissible layers.
+   The existing suite clears them the same way before interacting. */
+async function dismissOverlays(page) {
+  await page.evaluate(function () {
+    var s = document.getElementById("splash");
+    if (s) s.click();
+    var nodes = document.querySelectorAll("#tour.on,#lang.on,#sheet.on");
+    for (var i = 0; i < nodes.length; i++) {
+      nodes[i].className = nodes[i].className.replace(/\s*on/, "");
+    }
+  });
+  await page.waitForTimeout(400);
+}
+
 (async function () {
   /* ---------- HTTP surface ---------- */
   const page1 = await fetch(BASE + "/");
@@ -109,11 +123,8 @@ async function postJson(route, body) {
   });
   await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(function () { return typeof window.render === "function"; }, null, { timeout: 20000 });
-  await page.evaluate(function () {
-    var s = document.getElementById("splash");
-    if (s) s.click();
-  });
-  await page.waitForTimeout(1200);
+  await dismissOverlays(page);
+  await page.waitForTimeout(900);
 
   await page.evaluate(function () {
     window.st.tab = "Library";
@@ -166,11 +177,8 @@ async function postJson(route, body) {
 
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(function () { return typeof window.render === "function"; }, null, { timeout: 20000 });
-  await page.evaluate(function () {
-    var s = document.getElementById("splash");
-    if (s) s.click();
-  });
-  await page.waitForTimeout(1200);
+  await dismissOverlays(page);
+  await page.waitForTimeout(900);
   await page.evaluate(function () {
     window.st.tab = "Library";
     window.st.peek = "Library";
