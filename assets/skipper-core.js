@@ -378,6 +378,10 @@
   }
 
   function wireExtra(el) {
+    /* Paint happens on every step change; attach the delegated handler only once
+       so a single tap is never handled twice (which cancelled goal selections). */
+    if (el.__skWired) return;
+    el.__skWired = true;
     el.addEventListener("click", function (e) {
       var t = e.target && e.target.closest ? e.target.closest("[data-sklang],[data-skperm],[data-skgoal],[data-skob]") : null;
       if (!t) return;
@@ -403,7 +407,7 @@
         var at = list.indexOf(g);
         if (at >= 0) list.splice(at, 1); else list.push(g);
         obsave({ goals: list });
-        t.classList.toggle("on");
+        t.classList.toggle("on", list.indexOf(g) >= 0);
         return;
       }
       var act = t.getAttribute("data-skob");
