@@ -611,6 +611,7 @@
       ".skx-doc{overflow:auto;padding:18px 16px 60px;user-select:text;-webkit-user-select:text;background:var(--bg,#F8FAFC)}",
       ".skx-page{background:#fff;max-width:820px;margin:0 auto;padding:26px 22px;border-radius:12px;box-shadow:0 2px 14px rgba(23,43,64,.07);line-height:1.75;color:#172B40;user-select:text;-webkit-user-select:text}",
       ".skx-p{margin:0 0 14px}",
+      ".skx-page,.skx-page *,.skx-page p,.skx-tlayer span{user-select:text!important;-webkit-user-select:text!important}",
       ".skx-page-pdf{position:relative;max-width:100%;padding:0;overflow:hidden;width:max-content}",
       ".skx-canvas{display:block;border-radius:8px}",
       ".skx-tlayer{position:absolute;left:0;top:0;overflow:hidden;line-height:1;user-select:text;-webkit-user-select:text}",
