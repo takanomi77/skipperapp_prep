@@ -418,6 +418,7 @@
       else aiSheet(a, lastText);
       return true;
     },
+    ask: function (p) { return askAI(p); },
     selection: function () {
       return lastText;
     }
