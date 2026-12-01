@@ -48,7 +48,7 @@ function startServer() {
         res.end(buf);
       });
     });
-    srv.listen(0, "127.0.0.1", function () {
+    srv.listen(0, "0.0.0.0", function () {
       resolve({ srv: srv, port: srv.address().port });
     });
   });
