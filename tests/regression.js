@@ -279,22 +279,29 @@ async function openLibrary(page) {
   check("Deletion survives a refresh", afterDeleteReload.length === 0, "count=" + afterDeleteReload.length);
 
   /* ---------------- smart reader toolbar (selected text) ---------------- */
-  await page.evaluate(function () { try { closeSheet(); st.tab = "Home"; render(); } catch (e) {} });
-  await page.waitForTimeout(500);
+  await page.evaluate(function () {
+    try { if (typeof obDone === "function") obDone(); } catch (e) {}
+    try { closeSheet(); } catch (e) {}
+    try { st.tab = "Home"; render(); } catch (e) {}
+  });
+  await page.waitForTimeout(600);
 
   async function selectSomeText() {
     return page.evaluate(function () {
-      var nodes = document.querySelectorAll("p, h1, h2, h3, div, span");
-      for (var i = 0; i < nodes.length; i++) {
-        var n = nodes[i];
-        if (n.children.length) continue;
-        if (n.closest && n.closest(".skr-bar,.skr-sheet,input,textarea")) continue;
-        var t = String(n.textContent || "").trim();
-        if (t.length < 30) continue;
-        var box = n.getBoundingClientRect();
+      var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+      var node;
+      while ((node = walker.nextNode())) {
+        var raw = String(node.nodeValue || "");
+        var t = raw.replace(/\s+/g, " ").trim();
+        if (t.length < 40) continue;
+        var parent = node.parentNode;
+        if (!parent || !parent.closest) continue;
+        if (parent.closest("script,style,noscript,.skr-bar,.skr-sheet,input,textarea")) continue;
+        var box = parent.getBoundingClientRect();
         if (!box.width || !box.height) continue;
         var rg = document.createRange();
-        rg.selectNodeContents(n);
+        rg.setStart(node, 0);
+        rg.setEnd(node, Math.min(60, raw.length));
         var s = window.getSelection();
         s.removeAllRanges();
         s.addRange(rg);
@@ -306,8 +313,9 @@ async function openLibrary(page) {
   }
 
   var picked = await selectSomeText();
-  var barShown = await page.locator(".skr-bar").first().isVisible().catch(function () { return false; });
-  check("Selecting text opens the contextual toolbar", barShown, picked.slice(0, 18));
+  var barShown = await page.waitForSelector(".skr-bar", { state: "visible", timeout: 5000 })
+    .then(function () { return true; }).catch(function () { return false; });
+  check("Selecting text opens the contextual toolbar", barShown, picked.slice(0, 18) || "no selectable text");
 
   var actionCount = await page.locator(".skr-bar button").count();
   check("Toolbar offers the eight real actions", actionCount === 8, "buttons=" + actionCount);
@@ -329,6 +337,8 @@ async function openLibrary(page) {
 
   await page.reload({ waitUntil: "load" });
   await page.waitForTimeout(900);
+  await page.evaluate(function () { try { if (typeof obDone === "function") obDone(); } catch (e) {} });
+  await page.waitForTimeout(400);
   var notesAfterReload = await page.evaluate(function () {
     try { return JSON.parse(localStorage.getItem("notes") || "[]").length; } catch (e) { return -1; }
   });
@@ -336,7 +346,7 @@ async function openLibrary(page) {
 
   /* AI action without a key must fail honestly, never fake an answer */
   await selectSomeText();
-  await page.waitForTimeout(300);
+  await page.waitForSelector(".skr-bar", { state: "visible", timeout: 5000 }).catch(function () {});
   await page.locator('[data-skr-act="explain"]').first().click();
   await page.waitForTimeout(400);
   var sheetOpen = await page.locator(".skr-sheet .skr-out").first().isVisible().catch(function () { return false; });
