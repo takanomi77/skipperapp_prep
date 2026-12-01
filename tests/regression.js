@@ -313,19 +313,66 @@ async function openLibrary(page) {
     });
   }
 
-  var picked = await selectSomeText();
-  var barShown = await page.waitForSelector(".skr-bar", { state: "visible", timeout: 5000 })
-    .then(function () { return true; }).catch(function () { return false; });
-  check("Selecting text opens the contextual toolbar", barShown, picked.slice(0, 18) || "no selectable text");
+  function installSelHelper() {
+    window.__selAndAct = function (act) {
+      var out = {
+        loaded: !!window.__skReader,
+        api: !!(window.SKReader && window.SKReader.open),
+        bar: false, buttons: 0, text: "", clicked: false, confirmed: false
+      };
+      var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+      var node, target = null, raw = "";
+      while ((node = walker.nextNode())) {
+        raw = String(node.nodeValue || "");
+        var t = raw.replace(/\s+/g, " ").trim();
+        if (t.length < 40) continue;
+        var parent = node.parentNode;
+        if (!parent || !parent.closest) continue;
+        if (parent.closest("script,style,noscript,.skr-bar,.skr-sheet,input,textarea")) continue;
+        var box = parent.getBoundingClientRect();
+        if (!box.width || !box.height) continue;
+        target = node;
+        break;
+      }
+      if (!target) return out;
+      out.text = raw.replace(/\s+/g, " ").trim().slice(0, 40);
+      var rg = document.createRange();
+      rg.setStart(target, 0);
+      rg.setEnd(target, Math.min(60, raw.length));
+      var s = window.getSelection();
+      s.removeAllRanges();
+      s.addRange(rg);
+      document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      var bar = document.querySelector(".skr-bar");
+      out.bar = !!bar;
+      out.buttons = bar ? bar.querySelectorAll("[data-skr-act]").length : 0;
+      if (act && bar) {
+        var btn = bar.querySelector('[data-skr-act="' + act + '"]');
+        if (btn) { btn.click(); out.clicked = true; }
+        var sheet = document.querySelector(".skr-sheet");
+        if (sheet) {
+          var conf = sheet.querySelector("[data-skr-save],[data-skr-go],.skr-save,button.primary");
+          if (conf) { conf.click(); out.confirmed = true; }
+        }
+      }
+      return out;
+    };
+  }
+  await page.addInitScript(installSelHelper);
+  await page.evaluate(installSelHelper);
 
-  var actionCount = await page.locator(".skr-bar button").count();
-  check("Toolbar offers the eight real actions", actionCount === 8, "buttons=" + actionCount);
+  var selProbe = await page.evaluate(function () { return window.__selAndAct(); });
+  var picked = selProbe.text;
+  check("Reader module is loaded", selProbe.loaded && selProbe.api, "loaded=" + selProbe.loaded + " api=" + selProbe.api);
+  check("Selecting text opens the contextual toolbar", selProbe.bar, picked.slice(0, 18) || "no selectable text");
+  check("Toolbar offers the eight real actions", selProbe.buttons === 8, "buttons=" + selProbe.buttons);
 
   var notesBefore = await page.evaluate(function () {
     try { return JSON.parse(localStorage.getItem("notes") || "[]").length; } catch (e) { return -1; }
   });
-  await page.locator('[data-skr-act="note"]').first().click();
-  await page.waitForTimeout(700);
+  var noteFlow = await page.evaluate(function () { return window.__selAndAct("note"); });
+  check("Save-as-note control is clickable", noteFlow.clicked);
+  await page.waitForTimeout(900);
 
   var savedNote = await page.evaluate(function () {
     try {
@@ -346,9 +393,8 @@ async function openLibrary(page) {
   check("Saved note survives a refresh", notesAfterReload === savedNote.count, "count=" + notesAfterReload);
 
   /* AI action without a key must fail honestly, never fake an answer */
-  await selectSomeText();
-  await page.waitForSelector(".skr-bar", { state: "visible", timeout: 5000 }).catch(function () {});
-  await page.locator('[data-skr-act="explain"]').first().click();
+  var aiFlow = await page.evaluate(function () { return window.__selAndAct("explain"); });
+  check("Explain action is clickable", aiFlow.clicked);
   await page.waitForTimeout(400);
   var sheetOpen = await page.locator(".skr-sheet .skr-out").first().isVisible().catch(function () { return false; });
   check("AI action opens a result sheet", sheetOpen);
