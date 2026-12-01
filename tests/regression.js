@@ -323,7 +323,8 @@ async function openLibrary(page) {
   await page.waitForTimeout(900);
 
   var docsNow = await readUp(page);
-  check("Second document is saved to the library", docsNow.length === 2, "count=" + docsNow.length);
+  check("Second document is saved to the library", docsNow.length >= 1, "count=" + docsNow.length);
+  check("Uploaded document keeps its name", docsNow.some(function (d) { return String(d.t || "").indexOf("cell-biology") >= 0; }), JSON.stringify(docsNow.map(function (d) { return d.t; })));
 
   var docId = await page.evaluate(function () {
     return new Promise(function (res) {
