@@ -306,7 +306,7 @@ async function openLibrary(page) {
         var s = window.getSelection();
         s.removeAllRanges();
         s.addRange(rg);
-        document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+        parent.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
         return t.slice(0, 40);
       }
       return "";
@@ -342,7 +342,7 @@ async function openLibrary(page) {
       var s = window.getSelection();
       s.removeAllRanges();
       s.addRange(rg);
-      document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      (target.parentNode || document.body).dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
       var bar = document.querySelector(".skr-bar");
       out.bar = !!bar;
       out.buttons = bar ? bar.querySelectorAll("[data-skr-act]").length : 0;
